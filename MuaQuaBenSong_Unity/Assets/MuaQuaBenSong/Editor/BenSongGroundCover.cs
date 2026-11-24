@@ -17,19 +17,75 @@ public static class BenSongGroundCover
 
     sealed class Brush
     {
-        public Mesh mesh;
+        public Mesh[] levels;
         public Material[] materials;
         public int tufts;
+    }
+
+    sealed class Tile
+    {
+        readonly Transform grass;
+        readonly Transform herbs;
+        readonly List<Renderer>[] grassLevels = { new(), new(), new() };
+        readonly List<Renderer> herbRenderers = new();
+
+        public Tile(Transform parent, Vector2Int key)
+        {
+            var tile = new GameObject($"Ô {key.x}, {key.y}").transform;
+            tile.SetParent(parent, false);
+            tile.position = new Vector3((key.x + .5f) * TileSize, 0, (key.y + .5f) * TileSize);
+            grass = new GameObject("Cỏ lá gấp").transform;
+            grass.SetParent(tile, false);
+            herbs = new GameObject("Cỏ bò và cói").transform;
+            herbs.SetParent(tile, false);
+        }
+
+        public void Plant(Brush brush, Vector3 point, Quaternion rotation, Vector3 scale)
+        {
+            bool isGrass = brush.levels.Length == 3;
+            for (int i = 0; i < brush.levels.Length; i++)
+            {
+                var mesh = brush.levels[i];
+                var patch = new GameObject(mesh.name);
+                patch.transform.SetParent(isGrass ? grass : herbs, false);
+                patch.transform.SetPositionAndRotation(point, rotation);
+                patch.transform.localScale = scale;
+                patch.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = patch.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = brush.materials;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+                (isGrass ? grassLevels[i] : herbRenderers).Add(renderer);
+            }
+        }
+
+        static void SetLevels(Transform parent, LOD[] levels)
+        {
+            var group = parent.gameObject.AddComponent<LODGroup>();
+            group.SetLODs(levels);
+            group.localReferencePoint = Vector3.up;
+            group.size = TileSize;
+        }
+
+        public void Finish()
+        {
+            if (grassLevels[0].Count > 0)
+                SetLevels(grass, new[] { new LOD(.88f, grassLevels[0].ToArray()),
+                    new LOD(.38f, grassLevels[1].ToArray()), new LOD(.13f, grassLevels[2].ToArray()) });
+            else Object.DestroyImmediate(grass.gameObject);
+            if (herbRenderers.Count > 0)
+                SetLevels(herbs, new[] { new LOD(.22f, herbRenderers.ToArray()) });
+            else Object.DestroyImmediate(herbs.gameObject);
+        }
     }
 
     static float Range(System.Random rng, float min, float max) =>
         Mathf.Lerp(min, max, (float)rng.NextDouble());
 
-    // Imported meshes can discard their CPU copy in a Player. The Editor API
-    // can still read the original buffers to build a shared patch for the scene.
-    static Mesh ReadableMesh(Mesh source)
+    // Rebuild the native vertex/index buffers too. CopySerialized alone can leave
+    // the old GPU geometry bound after a brush changes submeshes or vertex layout.
+    static void CopyBuffers(Mesh source, Mesh target)
     {
-        if (source.isReadable) return source;
         using var original = MeshUtility.AcquireReadOnlyMeshData(source);
         var data = original[0];
         var destination = Mesh.AllocateWritableMeshData(1);
@@ -43,17 +99,49 @@ public static class BenSongGroundCover
         indices.CopyTo(copy.GetIndexData<byte>());
         copy.subMeshCount = data.subMeshCount;
         for (int i = 0; i < data.subMeshCount; i++) copy.SetSubMesh(i, data.GetSubMesh(i));
+        target.Clear(false);
+        Mesh.ApplyAndDisposeWritableMeshData(destination, target);
+        target.bounds = source.bounds;
+    }
+
+    static Mesh ReadableMesh(Mesh source)
+    {
+        if (source.isReadable) return source;
         var result = new Mesh();
-        Mesh.ApplyAndDisposeWritableMeshData(destination, result);
-        result.bounds = source.bounds;
+        CopyBuffers(source, result);
         return result;
+    }
+
+    static Mesh SaveMesh(Mesh mesh)
+    {
+        string path = $"{Brushes}/{mesh.name}.asset";
+        var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if (!existing)
+        {
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+        CopyBuffers(mesh, existing);
+        EditorUtility.SetDirty(existing);
+        AssetDatabase.SaveAssetIfDirty(existing);
+        Object.DestroyImmediate(mesh);
+        return existing;
+    }
+
+    static Brush MakeGrass(int variant, int tuftCount, float radius, Material blade)
+    {
+        var levels = BenSongGrassBladeMesh.Build($"grass_tuft_{variant}", 6181 + variant * 461, tuftCount, radius);
+        // The former grass_tuft_0/1 assets store two-material, alpha-cutout clumps.
+        // Keep these one-material folded blades in their own native Mesh assets.
+        levels[0].name += "_Close";
+        return new Brush { levels = levels.Select(SaveMesh).ToArray(), materials = new[] { blade }, tufts = tuftCount };
     }
 
     static Brush MakeBrush(string name, int variant, int tuftCount, float radius, System.Random rng)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{Vegetation}/{name}.prefab");
         var lods = prefab.GetComponent<LODGroup>().GetLODs();
-        var renderers = lods[lods.Length - 1].renderers;
+        var renderers = lods[1].renderers;
         var materials = renderers.SelectMany(r => r.sharedMaterials).Distinct().ToArray();
         var pieces = materials.ToDictionary(m => m, m => new List<CombineInstance>());
         var originals = renderers.Select(r => r.GetComponent<MeshFilter>().sharedMesh).Distinct();
@@ -88,18 +176,7 @@ public static class BenSongGroundCover
             var patch = new Mesh { name = $"{name}_{variant}" };
             patch.CombineMeshes(merged.ToArray(), false, false);
             if (patch.vertexCount == 0) throw new InvalidDataException("Empty ground-cover mesh " + patch.name);
-            string path = $"{Brushes}/{patch.name}.asset";
-            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-            if (existing)
-            {
-                EditorUtility.CopySerialized(patch, existing);
-                EditorUtility.SetDirty(existing);
-                AssetDatabase.SaveAssetIfDirty(existing);
-                Object.DestroyImmediate(patch);
-                patch = existing;
-            }
-            else AssetDatabase.CreateAsset(patch, path);
-            return new Brush { mesh = patch, materials = materials, tufts = tuftCount };
+            return new Brush { levels = new[] { SaveMesh(patch) }, materials = materials, tufts = tuftCount };
         }
         finally
         {
@@ -124,12 +201,45 @@ public static class BenSongGroundCover
         return Mathf.Abs(x - 3.55f) < 1.6f && z > -.3f && z < 3.9f;
     }
 
-    public static void Apply(Scene scene)
+    static Brush[] GrassBrushes()
     {
         if (!AssetDatabase.IsValidFolder(Brushes)) AssetDatabase.CreateFolder(Vegetation, "GroundCover");
+        var source = AssetDatabase.LoadAllAssetsAtPath("Assets/MuaQuaBenSong/Art/Vegetation/grass_tuft.glb")
+            .OfType<Material>().Single(m => m.name == "narrow_blade");
+        const string atlasPath = "Assets/MuaQuaBenSong/Art/Vegetation/GrassBladeAtlas.png";
+        var atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(atlasPath);
+        if (!atlas || !source.HasProperty("baseColorTexture")) throw new InvalidDataException(atlasPath);
+        var path = Brushes + "/GrassBlades.mat";
+        var blade = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (!blade)
+        {
+            blade = new Material(source) { name = "GrassBlades" };
+            AssetDatabase.CreateAsset(blade, path);
+        }
+        blade.SetTexture("baseColorTexture", atlas);
+        blade.SetTextureScale("baseColorTexture", Vector2.one);
+        blade.SetTextureOffset("baseColorTexture", Vector2.zero);
+        blade.SetFloat("roughnessFactor", .62f);
+        EditorUtility.SetDirty(blade);
+        AssetDatabase.SaveAssetIfDirty(blade);
+        return new[] { MakeGrass(0, 18, .95f, blade), MakeGrass(1, 23, 1.08f, blade) };
+    }
+
+    // Upgrade the existing native meshes in place so all planted roots and tile LODs persist.
+    public static void RefreshGrass(Scene scene)
+    {
+        var cover = scene.GetRootGameObjects().Single(o => o.name == RootName);
+        var brushes = GrassBrushes();
+        var meshes = new HashSet<Mesh>(brushes.SelectMany(b => b.levels));
+        foreach (var filter in cover.GetComponentsInChildren<MeshFilter>(true))
+            if (meshes.Contains(filter.sharedMesh))
+                filter.GetComponent<MeshRenderer>().sharedMaterial = brushes[0].materials[0];
+    }
+
+    public static void Apply(Scene scene)
+    {
+        var grass = GrassBrushes();
         var brushRng = new System.Random(6181);
-        var grass = new[] { MakeBrush("grass_tuft", 0, 10, .83f, brushRng),
-                            MakeBrush("grass_tuft", 1, 14, .99f, brushRng) };
         var sedge = MakeBrush("riparian_sedge", 0, 8, .62f, brushRng);
         var margin = MakeBrush("co_bo_thap", 0, 6, .56f, brushRng);
         var previous = scene.GetRootGameObjects().SingleOrDefault(o => o.name == RootName);
@@ -139,8 +249,8 @@ public static class BenSongGroundCover
         {
             using var surface = new BenSongGroundSampler(scene);
             var rng = new System.Random(37691);
-            var tiles = new Dictionary<Vector2Int, Transform>();
-            int clumps = 0, patches = 0;
+            var tiles = new Dictionary<Vector2Int, Tile>();
+            int clumps = 0, grassTufts = 0, patches = 0;
             var extent = new Bounds();
             void Plant(float x, float z, bool shore)
             {
@@ -162,36 +272,25 @@ public static class BenSongGroundCover
                 float yaw = Range(rng, 0, 360);
                 var tileKey = new Vector2Int(Mathf.FloorToInt(x / TileSize), Mathf.FloorToInt(z / TileSize));
                 if (!tiles.TryGetValue(tileKey, out var tile))
-                {
-                    tile = new GameObject($"Ô {tileKey.x}, {tileKey.y}").transform;
-                    tile.SetParent(root.transform, false);
-                    tile.position = new Vector3((tileKey.x + .5f) * TileSize, 0, (tileKey.y + .5f) * TileSize);
-                    tiles.Add(tileKey, tile);
-                }
-                var patch = new GameObject(brush.mesh.name);
-                patch.transform.SetParent(tile, false);
-                patch.transform.SetPositionAndRotation(point - new Vector3(0, .025f, 0),
-                    Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, yaw, 0));
-                patch.transform.localScale = new Vector3(size, size * Range(rng, .70f, 1.03f), size);
-                patch.AddComponent<MeshFilter>().sharedMesh = brush.mesh;
-                var renderer = patch.AddComponent<MeshRenderer>();
-                renderer.sharedMaterials = brush.materials;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+                    tiles[tileKey] = tile = new Tile(root.transform, tileKey);
+                tile.Plant(brush, point - new Vector3(0, .025f, 0),
+                    Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, yaw, 0),
+                    new Vector3(size, size * Range(rng, .70f, 1.03f), size));
                 if (patches++ == 0) extent = new Bounds(point, Vector3.zero);
                 else extent.Encapsulate(point);
                 clumps += brush.tufts;
+                if (brush.levels.Length == 3) grassTufts += brush.tufts;
             }
             for (float x = -81; x < 81;)
             {
-                float step = Mathf.Abs(x) > 36f ? 3.15f : 2.20f;
+                float step = Mathf.Abs(x) > 36f ? 2.95f : 1.95f;
                 for (float z = -32; z < 47; z += step)
                     Plant(x + Range(rng, -.43f, .43f) * step, z + Range(rng, -.43f, .43f) * step, false);
                 x += step;
             }
             // Broken, low-growing ribbons flank the house path. Wider openings at the
             // porch, bridge and jetty are maintained by the same clearance mask.
-            for (float x = -12.3f; x < 13f; x += .78f)
+            for (float x = -12.3f; x < 13f; x += .57f)
             {
                 float track = 2.47f + .67f * Mathf.Sin(-x * .30f + 1.12f) +
                               .26f * Mathf.Sin(-x * .58f - .2f);
@@ -218,16 +317,10 @@ public static class BenSongGroundCover
                     water = next;
                 }
             }
-            foreach (var tile in tiles.Values)
-            {
-                var group = tile.gameObject.AddComponent<LODGroup>();
-                group.SetLODs(new[] { new LOD(.085f, tile.GetComponentsInChildren<MeshRenderer>()) });
-                group.RecalculateBounds();
-                group.size = Mathf.Max(group.size, TileSize * .8f);
-            }
+            foreach (var tile in tiles.Values) tile.Finish();
             if (patches < 1) throw new InvalidDataException("Ground cover did not intersect the river terrain.");
             if (previous) Object.DestroyImmediate(previous);
-            Debug.Log($"BENSONG_GROUND_COVER patches={patches} tufts={clumps} tiles={tiles.Count} min={extent.min} max={extent.max}");
+            Debug.Log($"BENSONG_GROUND_COVER patches={patches} tufts={clumps} grassTufts={grassTufts} tiles={tiles.Count} min={extent.min} max={extent.max}");
         }
         catch
         {

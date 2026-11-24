@@ -145,9 +145,9 @@ public static class BenSongScenes
         reflection.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.PBRAccumulation);
     }
 
-    static void ConfigureSun(HDAdditionalLightData data)
+    internal static void ConfigureSun(HDAdditionalLightData data, int resolutionLevel = 3)
     {
-        data.SetShadowResolutionLevel(3);
+        data.SetShadowResolutionLevel(resolutionLevel);
         data.SetShadowResolutionOverride(false);
     }
 
@@ -184,7 +184,7 @@ public static class BenSongScenes
                     if (cam.CompareTag("MainCamera")) ConfigureCamera(cam);
                 foreach (var light in root.GetComponentsInChildren<Light>(true))
                     if (light.type == LightType.Directional && light.shadows != LightShadows.None)
-                        ConfigureSun(light.GetComponent<HDAdditionalLightData>());
+                        ConfigureSun(light.GetComponent<HDAdditionalLightData>(), path == Riverside ? 2 : 3);
             }
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new IOException(path);
@@ -295,6 +295,27 @@ public static class BenSongScenes
         Physics.SyncTransforms();
         BenSongTreeCover.Apply(scene);
         BenSongGroundCover.Apply(scene);
+        BenSongVegetationRendering.Apply(scene);
+        ApplyRiversideSurfaces(scene);
+    }
+
+    static void ApplyRiversideSurfaces(Scene scene)
+    {
+        BenSongGroundSurface.Apply(scene);
+        BenSongCanopySurface.Apply(scene);
+    }
+
+    public static void UpdateRiversideSurfaces()
+    {
+        var scene = SceneManager.GetActiveScene();
+        if (scene.path != Riverside || EditorApplication.isPlaying)
+            throw new InvalidOperationException("Open the riverside scene in Edit Mode.");
+        BenSongGroundCover.RefreshGrass(scene);
+        ApplyRiversideSurfaces(scene);
+        BenSongWeather.Apply(scene);
+        EditorSceneManager.MarkSceneDirty(scene);
+        if (!EditorSceneManager.SaveScene(scene)) throw new IOException(Riverside);
+        SceneView.RepaintAll();
     }
 
     public static void UpdateRiversideCover()
@@ -302,6 +323,7 @@ public static class BenSongScenes
         var scene = SceneManager.GetActiveScene();
         if (scene.path != Riverside || EditorApplication.isPlaying)
             throw new InvalidOperationException("Open the riverside scene in Edit Mode.");
+        BenSongWeather.Apply(scene);
         ApplyRiversideCover(scene);
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene)) throw new IOException(Riverside);

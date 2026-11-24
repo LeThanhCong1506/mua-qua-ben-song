@@ -57,10 +57,38 @@ public static class BenSongWeather
         fog.maximumHeight.Override(16f);
         fog.meanFreePath.Override(210f);
         fog.maxFogDistance.Override(145f);
+        var exposure = Component<Exposure>(profile);
+        exposure.fixedExposure.Override(10.25f);
         var grade = Component<ColorAdjustments>(profile);
-        grade.saturation.Override(-9f);
+        grade.saturation.Override(-7f);
         grade.colorFilter.Override(new Color(.95f,.975f,1f));
-        foreach (var component in new VolumeComponent[]{sky,fog,grade}) EditorUtility.SetDirty(component);
+        // The path, porch and opposite bank share the three shadow cascades.
+        var shadows = Component<HDShadowSettings>(profile);
+        shadows.maxShadowDistance.Override(68f);
+        shadows.cascadeShadowSplitCount.Override(3);
+        shadows.cascadeShadowSplit1.Override(.42f);
+        shadows.cascadeShadowSplit0.Override(.13f);
+        shadows.cascadeShadowBorder2.Override(.20f);
+        var contact = Component<ContactShadows>(profile);
+        contact.maxDistance.Override(14f);
+        contact.fadeDistance.Override(4f);
+        var reflection = Component<ScreenSpaceReflection>(profile);
+        reflection.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.Approximation);
+        // HDRP exposes the thresholds as floats. Enable their volume overrides too.
+        var serializedReflection = new SerializedObject(reflection);
+        void ReflectionThreshold(string property, float threshold)
+        {
+            var parameter = serializedReflection.FindProperty(property);
+            parameter.FindPropertyRelative("m_OverrideState").boolValue = true;
+            parameter.FindPropertyRelative("m_Value").floatValue = threshold;
+        }
+        ReflectionThreshold("m_MinSmoothness", .79f);
+        ReflectionThreshold("m_SmoothnessFadeStart", .94f);
+        serializedReflection.ApplyModifiedPropertiesWithoutUndo();
+        var blur = Component<MotionBlur>(profile);
+        blur.intensity.Override(0f);
+        foreach (var component in new VolumeComponent[]{sky,fog,exposure,grade,shadows,contact,reflection,blur})
+            EditorUtility.SetDirty(component);
         EditorUtility.SetDirty(profile);
         AssetDatabase.SaveAssetIfDirty(profile);
         return profile;
@@ -76,7 +104,8 @@ public static class BenSongWeather
         {
             if (light.type != LightType.Directional) continue;
             var hd = light.GetComponent<HDAdditionalLightData>();
-            hd.affectSpecular = false;
+            // A single broad highlight catches damp soil and leaf ridges under the clouds.
+            hd.affectSpecular = light.shadows != LightShadows.None;
             light.useColorTemperature = true;
             if (light.shadows != LightShadows.None)
             {
@@ -84,8 +113,9 @@ public static class BenSongWeather
                 light.transform.rotation = Quaternion.LookRotation(new Vector3(-.52f,-.69f,-.31f));
                 light.intensity = 2250f;
                 light.colorTemperature = 7600f;
-                hd.angularDiameter = 10f;
+                hd.angularDiameter = 16f;
                 hd.shadowDimmer = .58f;
+                BenSongScenes.ConfigureSun(hd, 2);
             }
             else
             {

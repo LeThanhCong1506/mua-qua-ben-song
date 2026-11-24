@@ -48,11 +48,11 @@ LODGroup:
   m_AnimateCrossFading: 0
   m_LastLODIsBillboard: 0
   m_LODs:
-  - screenRelativeHeight: 0.075
+  - screenRelativeHeight: 0.55
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 5982019300339275504}
-  - screenRelativeHeight: 0.001
+  - screenRelativeHeight: 0.021
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 7608696924839025376}
@@ -69,6 +69,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Chuoi_Tripo_LOD
       objectReference: {fileID: 0}
+    - target: {fileID: -3624686590296253739, guid: 0e5330a8de9685a43a40461743409c3b, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 8f74dc56094a2fa449e54292d3b98633, type: 2}
     - target: {fileID: -2969539623295905821, guid: 0e5330a8de9685a43a40461743409c3b, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -139,7 +143,7 @@ PrefabInstance:
     - target: {fileID: -3624686590296253739, guid: 66ec5e865e73f534a9c7d1309009e4e2, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: -8846889415047966926, guid: 0e5330a8de9685a43a40461743409c3b, type: 3}
+      objectReference: {fileID: 2100000, guid: 8f74dc56094a2fa449e54292d3b98633, type: 2}
     - target: {fileID: -2969539623295905821, guid: 66ec5e865e73f534a9c7d1309009e4e2, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
