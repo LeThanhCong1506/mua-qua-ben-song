@@ -132,8 +132,10 @@ def thatch_material(scene,s):
         albedo=np.clip((body+veins[:,:,None])*warm*dark[:,:,None]*(1-.055*u[:,:,None]),8,238)
         region=slice(cell*w,(cell+1)*w)
         atlas[:,region,:3]=albedo.astype('u1');atlas[:,region,3]=a
-        relief=gaussian_filter(grain,1.1)*.006+rib*.105
-        dv,du=np.gradient(relief);n=np.stack((-du*.95,dv*.52,np.ones_like(du)),axis=-1)
+        # The central ribs stand proud of the interleaved leaflets. Keep the
+        # longitudinal component softer than the cross-grain creases.
+        relief=gaussian_filter(grain,1.1)*.013+rib*.245
+        dv,du=np.gradient(relief);n=np.stack((-du*1.13,dv*.64,np.ones_like(du)),axis=-1)
         n/=np.linalg.norm(n,axis=-1)[:,:,None]
         norm[:,region]=np.uint8((n*.5+.5)*255)
         rough[:,region,1]=np.uint8(np.clip(197+.17*(mean-112)+rib*4,166,226))
@@ -250,6 +252,58 @@ def project_albedo(s,parts,atlas):
     return encoded(out,'PNG')
 
 
+def split_hanging_ends(eaves):
+    """Continue some exposed lower leaflets into irregular, folded ribbon tips."""
+    rng = np.random.default_rng(60819)
+    pos = np.asarray(eaves.positions)
+    detail = np.asarray(eaves.uv)
+    atlas = np.asarray(eaves.world_uv)
+    new_uv = []
+    for first, rows, columns in eaves.patches:
+        if rng.random() > .72:
+            continue
+        end = first + (rows-1)*columns
+        # Each group stays attached to the last course. The fold follows the
+        # actual fall line and inherits the colour of that particular patch.
+        for s in rng.choice([.19,.47,.76],size=rng.integers(1,4),replace=False):
+            col = min(int(s*(columns-1)), columns-2)
+            a = end + col
+            f = s*(columns-1)-col
+            axis = pos[a+1] - pos[a]
+            axis /= max(np.linalg.norm(axis), 1.e-8)
+            anchor = pos[a]*(1-f) + pos[a+1]*f
+            prev = pos[a-columns]*(1-f) + pos[a+1-columns]*f
+            forward = anchor - prev
+            forward[1] = 0.
+            forward /= max(np.linalg.norm(forward), 1.e-8)
+            length = rng.uniform(.009,.026)
+            width = min(np.linalg.norm(pos[end+columns-1]-pos[end])*.09, rng.uniform(.00065,.00155))
+            hook = rng.uniform(-.28,.28)*length
+            uv0 = atlas[a]*(1-f)+atlas[a+1]*f
+            uv1 = detail[a]*(1-f)+detail[a+1]*f
+            # Sample further up the same leaf so the frayed end stays opaque.
+            uv0 += .32*(atlas[a-columns]-atlas[a])
+            uv1[1] = .43
+            base = len(eaves.positions)
+            for t in (0., .28, .62, 1.):
+                center = (anchor-forward*.00075 + forward*length*(.52*t+.16*np.sin(np.pi*t)) +
+                          axis*hook*t*t + [0, -.0004-length*(.31*t+.69*t*t), 0])
+                envelope = width*(1.-.96*t*t)
+                for lateral in (-1., 0., 1.):
+                    curl = envelope*(1.-abs(lateral))*(.4+.3*t)
+                    eaves.positions.append(center + axis*(envelope*lateral) + [0,curl,0])
+                    new_uv.append(uv0 + (atlas[a+1]-atlas[a])*.09*lateral -
+                                  (atlas[a-columns]-atlas[a])*.16*t)
+                    eaves.uv.append(uv1 + [.003*lateral,.22*t])
+                    eaves.shade.append(eaves.shade[a])
+            faces = np.asarray(grid_tris(4,3), dtype=int) + base
+            pp = np.asarray(eaves.positions[base:])
+            if np.cross(pp[1]-pp[0],pp[3]-pp[0])[1] < 0:
+                faces = faces[:,[0,2,1]]
+            eaves.indices.extend(faces)
+    eaves.world_uv = np.concatenate((atlas, np.asarray(new_uv)))
+
+
 def build_overlay(s):
     rng=np.random.default_rng(18792);scene=Scene();mat,fibres=thatch_material(scene,s)
     planes=Part();eaves=Part();rakes=Part();caps=Part()
@@ -333,6 +387,7 @@ def build_overlay(s):
         x+=width*rng.uniform(.67,.86)
         if rng.random()<.22:x+=rng.uniform(.009,.018)
     color=project_albedo(s,[planes,eaves,rakes,caps],fibres)
+    split_hanging_ends(eaves)
     tex=scene.texture('Individual nipa sheets · projected Tripo albedo and torn fibres',color,'image/png')
     scene.d['materials'][mat]['pbrMetallicRoughness']['baseColorTexture']={'index':tex}
     counts={}

@@ -103,6 +103,8 @@ def assemble(folder,out):
     scene.d['asset']['extras']={'units':'metres','base':'Tripo H3.1','front':'+Z','up':'+Y'}
     fit_latch_edge(scene)
     shade_joinery(scene)
+    from refine_house_timbers import finish
+    finish(scene)
     share_images(scene)
     scene.save(out)
 
