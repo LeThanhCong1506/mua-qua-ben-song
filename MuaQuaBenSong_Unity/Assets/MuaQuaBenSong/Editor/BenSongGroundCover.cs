@@ -14,6 +14,7 @@ public static class BenSongGroundCover
     const string Vegetation = "Assets/MuaQuaBenSong/Prefabs/Vegetation";
     const string Brushes = Vegetation + "/GroundCover";
     const float TileSize = 10f;
+    const string UnderstoryName = "Cỏ bò dưới tán";
 
     sealed class Brush
     {
@@ -26,8 +27,10 @@ public static class BenSongGroundCover
     {
         readonly Transform grass;
         readonly Transform herbs;
+        readonly Transform runners;
         readonly List<Renderer>[] grassLevels = { new(), new(), new() };
         readonly List<Renderer> herbRenderers = new();
+        readonly List<Renderer>[] runnerLevels = { new(), new() };
 
         public Tile(Transform parent, Vector2Int key)
         {
@@ -38,16 +41,19 @@ public static class BenSongGroundCover
             grass.SetParent(tile, false);
             herbs = new GameObject("Cỏ bò và cói").transform;
             herbs.SetParent(tile, false);
+            runners = new GameObject("Thảm cỏ bò").transform;
+            runners.SetParent(tile, false);
         }
 
         public void Plant(Brush brush, Vector3 point, Quaternion rotation, Vector3 scale)
         {
             bool isGrass = brush.levels.Length == 3;
+            bool isRunner = brush.levels.Length == 2;
             for (int i = 0; i < brush.levels.Length; i++)
             {
                 var mesh = brush.levels[i];
                 var patch = new GameObject(mesh.name);
-                patch.transform.SetParent(isGrass ? grass : herbs, false);
+                patch.transform.SetParent(isGrass ? grass : isRunner ? runners : herbs, false);
                 patch.transform.SetPositionAndRotation(point, rotation);
                 patch.transform.localScale = scale;
                 patch.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -55,7 +61,7 @@ public static class BenSongGroundCover
                 renderer.sharedMaterials = brush.materials;
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
-                (isGrass ? grassLevels[i] : herbRenderers).Add(renderer);
+                (isGrass ? grassLevels[i] : isRunner ? runnerLevels[i] : herbRenderers).Add(renderer);
             }
         }
 
@@ -76,6 +82,10 @@ public static class BenSongGroundCover
             if (herbRenderers.Count > 0)
                 SetLevels(herbs, new[] { new LOD(.22f, herbRenderers.ToArray()) });
             else Object.DestroyImmediate(herbs.gameObject);
+            if (runnerLevels[0].Count > 0)
+                SetLevels(runners, new[] { new LOD(.91f, runnerLevels[0].ToArray()),
+                    new LOD(.39f, runnerLevels[1].ToArray()) });
+            else Object.DestroyImmediate(runners.gameObject);
         }
     }
 
@@ -137,12 +147,22 @@ public static class BenSongGroundCover
         return new Brush { levels = levels.Select(SaveMesh).ToArray(), materials = new[] { blade }, tufts = tuftCount };
     }
 
-    static Brush MakeBrush(string name, int variant, int tuftCount, float radius, System.Random rng)
+    static Brush MakeBrush(string name, int variant, int tuftCount, float radius, System.Random rng,
+        bool distanceMesh = false)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{Vegetation}/{name}.prefab");
         var lods = prefab.GetComponent<LODGroup>().GetLODs();
         var renderers = lods[1].renderers;
         var materials = renderers.SelectMany(r => r.sharedMaterials).Distinct().ToArray();
+        if (distanceMesh)
+        {
+            // New projects may not have a far level in their vegetation prefabs yet.
+            // The shipped far GLB omits textures and reuses the near brush material.
+            if (materials.Length != 1) throw new InvalidDataException("Expected one creeping-grass atlas.");
+            prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                $"Assets/MuaQuaBenSong/Art/Vegetation/LOD/Far/{name}_LOD2.glb");
+            renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
+        }
         var pieces = materials.ToDictionary(m => m, m => new List<CombineInstance>());
         var originals = renderers.Select(r => r.GetComponent<MeshFilter>().sharedMesh).Distinct();
         var readable = originals.ToDictionary(m => m, ReadableMesh);
@@ -163,7 +183,7 @@ public static class BenSongGroundCover
                     var local = prefab.transform.worldToLocalMatrix * renderer.localToWorldMatrix;
                     var slots = renderer.sharedMaterials;
                     for (int sub = 0; sub < mesh.subMeshCount; sub++)
-                        pieces[slots[sub]].Add(new CombineInstance
+                        pieces[distanceMesh ? materials[0] : slots[sub]].Add(new CombineInstance
                             { mesh = mesh, subMeshIndex = sub, transform = pose * local });
                 }
             }
@@ -173,7 +193,7 @@ public static class BenSongGroundCover
                 mesh.CombineMeshes(pieces[material].ToArray(), true, true);
                 merged.Add(new CombineInstance { mesh = mesh, transform = Matrix4x4.identity });
             }
-            var patch = new Mesh { name = $"{name}_{variant}" };
+            var patch = new Mesh { name = $"{name}_{variant}" + (distanceMesh ? "_Far" : "") };
             patch.CombineMeshes(merged.ToArray(), false, false);
             if (patch.vertexCount == 0) throw new InvalidDataException("Empty ground-cover mesh " + patch.name);
             return new Brush { levels = new[] { SaveMesh(patch) }, materials = materials, tufts = tuftCount };
@@ -222,7 +242,7 @@ public static class BenSongGroundCover
         blade.SetFloat("roughnessFactor", .62f);
         EditorUtility.SetDirty(blade);
         AssetDatabase.SaveAssetIfDirty(blade);
-        return new[] { MakeGrass(0, 18, .95f, blade), MakeGrass(1, 23, 1.08f, blade) };
+        return new[] { MakeGrass(0, 24, 1.07f, blade), MakeGrass(1, 30, 1.23f, blade) };
     }
 
     // Upgrade the existing native meshes in place so all planted roots and tile LODs persist.
@@ -234,6 +254,123 @@ public static class BenSongGroundCover
         foreach (var filter in cover.GetComponentsInChildren<MeshFilter>(true))
             if (meshes.Contains(filter.sharedMesh))
                 filter.GetComponent<MeshRenderer>().sharedMaterial = brushes[0].materials[0];
+    }
+
+    static Brush MakeRunners(int variant, int count, float radius)
+    {
+        int seed = 12943 + variant * 478;
+        var near = MakeBrush("co_bo_thap", variant, count, radius, new System.Random(seed));
+        var far = MakeBrush("co_bo_thap", variant, count, radius, new System.Random(seed), true);
+        near.levels = new[] { near.levels[0], far.levels[0] };
+        return near;
+    }
+
+    static Vector2[] TreePositions(Scene scene)
+    {
+        var plants = scene.GetRootGameObjects().Single(o => o.name == "Cây, cỏ và ruộng lúa");
+        var trees = new HashSet<string>(StringComparer.Ordinal) {
+            "coconut_palm", "bamboo_clump", "banana_clump", "Chuoi_Tripo_LOD", "ban_chua"
+        };
+        return plants.GetComponentsInChildren<LODGroup>()
+            .Where(lod => trees.Contains(Path.GetFileNameWithoutExtension(
+                PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(lod.gameObject))))
+            .Select(lod => new Vector2(lod.transform.position.x, lod.transform.position.z)).ToArray();
+    }
+
+    static bool FitRunners(BenSongGroundSampler ground, Vector3 foot, float radius,
+        out Vector3 normal, out float inset)
+    {
+        normal = Vector3.up;
+        inset = .003f;
+        if (!ground.TryGround(foot.x-radius, foot.z, out var left) ||
+            !ground.TryGround(foot.x+radius, foot.z, out var right) ||
+            !ground.TryGround(foot.x, foot.z-radius, out var back) ||
+            !ground.TryGround(foot.x, foot.z+radius, out var front)) return false;
+        float low = Mathf.Min(Mathf.Min(left.y,right.y), Mathf.Min(back.y,front.y));
+        bool paddy = foot.z < -.7f && Mathf.Abs(foot.x) < 30f;
+        if (low < (paddy ? .61f : .16f)) return false;
+        // Fit across both ground axes. Shrink or reject patches
+        // over ridges that would suspend the creeping stems above the mud.
+        normal = Vector3.Cross(front-back, right-left).normalized;
+        float alongX = foot.y - .5f*(left.y+right.y);
+        float alongZ = foot.y - .5f*(back.y+front.y);
+        if (normal.y < .92f || Mathf.Max(Mathf.Abs(alongX), Mathf.Abs(alongZ)) > .042f) return false;
+        inset += Mathf.Clamp(Mathf.Max(alongX,alongZ),0,.017f);
+        return true;
+    }
+
+    static string PlantUnderstory(Scene scene, Transform parent, BenSongGroundSampler ground)
+    {
+        var previous = parent.Find(UnderstoryName);
+        var layer = new GameObject(UnderstoryName).transform;
+        layer.SetParent(parent, false);
+        try
+        {
+            var brushes = new[] { MakeRunners(1, 10, .88f), MakeRunners(2, 14, 1.08f) };
+            var canopy = TreePositions(scene);
+            if (canopy.Length == 0) throw new InvalidDataException("No trees for the forest floor.");
+            var tiles = new Dictionary<Vector2Int, Tile>();
+            var random = new System.Random(90257);
+            int patches = 0, colonies = 0;
+            for (float gx = -98f; gx < 98f;)
+            {
+                float step = Mathf.Abs(gx) < 35f ? 1.54f : 2.15f;
+                for (float gz = -45f; gz < 55f; gz += step)
+                {
+                    float x = gx + Range(random, -.38f, .38f) * step;
+                    float z = gz + Range(random, -.38f, .38f) * step;
+                    if (IsClearance(x,z) || !ground.TryGround(x,z,out var foot,out var normal) ||
+                        normal.y < .92f || foot.y < .24f ||
+                        (z < -.7f && Mathf.Abs(x) < 30f && foot.y < .64f)) continue;
+                    var center = new Vector2(x,z);
+                    float nearestSquared = 25f;
+                    foreach (var crown in canopy)
+                        nearestSquared = Mathf.Min(nearestSquared, (center - crown).sqrMagnitude);
+                    float shade = Mathf.InverseLerp(25f, 2f, nearestSquared);
+                    float moisture = Mathf.PerlinNoise(x * .12f + 36f, z * .16f + 57f);
+                    float cover = Mathf.Lerp(.08f, .96f, shade) * Mathf.Lerp(.65f, 1.2f, moisture);
+                    if (random.NextDouble() > cover) continue;
+                    var brush = brushes[shade + Range(random,-.38f,.38f) > .61f ? 1 : 0];
+                    float width = Range(random,.87f,1.24f);
+                    // Skirt the path/porch and break up the margins on steeper bank faces.
+                    if (IsClearance(x+.78f,z) || IsClearance(x-.78f,z) ||
+                        IsClearance(x,z+.78f) || IsClearance(x,z-.78f) || normal.y < .98f)
+                        width *= .60f;
+                    if (!FitRunners(ground,foot,.95f*width,out normal,out float inset))
+                    {
+                        width *= .56f;
+                        if (!FitRunners(ground,foot,.95f*width,out normal,out inset)) continue;
+                    }
+                    var key = new Vector2Int(Mathf.FloorToInt(x/TileSize), Mathf.FloorToInt(z/TileSize));
+                    if (!tiles.TryGetValue(key,out var tile)) tiles[key] = tile = new Tile(layer,key);
+                    var rotation = Quaternion.FromToRotation(Vector3.up,normal) *
+                                   Quaternion.Euler(0, Range(random,0,360), 0);
+                    // The model's stolons are only a few millimetres above local zero.
+                    tile.Plant(brush,foot - Vector3.up*inset,rotation,
+                        new Vector3(width, Range(random,1.10f,1.62f), width * Range(random,.86f,1.10f)));
+                    patches++;
+                    colonies += brush.tufts;
+                }
+                gx += step;
+            }
+            if (patches == 0) throw new InvalidDataException("Empty creeping-grass understory.");
+            foreach (var tile in tiles.Values) tile.Finish();
+            if (previous) Object.DestroyImmediate(previous.gameObject);
+            return $"co_bo_thap forest floor: {patches} patches, {colonies} colonies, {tiles.Count} tiles";
+        }
+        catch
+        {
+            Object.DestroyImmediate(layer.gameObject);
+            throw;
+        }
+    }
+
+    public static string UpdateForestFloor(Scene scene)
+    {
+        var cover = scene.GetRootGameObjects().Single(o => o.name == RootName);
+        RefreshGrass(scene);
+        using var ground = new BenSongGroundSampler(scene);
+        return PlantUnderstory(scene, cover.transform, ground);
     }
 
     public static void Apply(Scene scene)
@@ -319,6 +456,7 @@ public static class BenSongGroundCover
             }
             foreach (var tile in tiles.Values) tile.Finish();
             if (patches < 1) throw new InvalidDataException("Ground cover did not intersect the river terrain.");
+            Debug.Log(PlantUnderstory(scene, root.transform, surface));
             if (previous) Object.DestroyImmediate(previous);
             Debug.Log($"BENSONG_GROUND_COVER patches={patches} tufts={clumps} grassTufts={grassTufts} tiles={tiles.Count} min={extent.min} max={extent.max}");
         }

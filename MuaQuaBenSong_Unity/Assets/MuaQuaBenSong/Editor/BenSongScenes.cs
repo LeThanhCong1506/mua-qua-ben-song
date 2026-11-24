@@ -91,6 +91,7 @@ public static class BenSongScenes
             EditorUtility.SetDirty(machine);
             AssetDatabase.SaveAssetIfDirty(controller);
         }
+        if (name == "Oil_Lamp") BenSongLampEffects.ConfigurePrefab(wrapper);
         if (model.Contains("/Landscape/") || new[] {"Jetty_Platform","Damaged_Bridge","Porch_Floor"}.Contains(name))
         {
             foreach (var filter in high.GetComponentsInChildren<MeshFilter>())
@@ -240,6 +241,7 @@ public static class BenSongScenes
         light.range = 4;
         light.useColorTemperature = true;
         light.colorTemperature = 2100;
+        light.gameObject.AddComponent<BenSongLampFlicker>();
     }
 
     static void SaveRiverside(Layout layout, VolumeProfile profile)
@@ -307,6 +309,7 @@ public static class BenSongScenes
         BenSongCanopySurface.Apply(scene);
         BenSongWind.Apply(scene);
         BenSongWaterSurface.Apply(scene);
+        BenSongWeather.CapturePorch(scene);
     }
 
     public static void UpdateRiversideSurfaces()

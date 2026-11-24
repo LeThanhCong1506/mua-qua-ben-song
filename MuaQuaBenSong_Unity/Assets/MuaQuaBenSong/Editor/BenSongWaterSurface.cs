@@ -88,19 +88,18 @@ public static class BenSongWaterSurface
         return material;
     }
 
-    static Cubemap CaptureBanks(HDAdditionalReflectionData probe, MeshRenderer[] waters)
+    internal static Cubemap CaptureEnvironment(string path, HDAdditionalReflectionData probe, params MeshRenderer[] excluded)
     {
-        const string path = Art + "HaiBoSong.exr";
         var existing = AssetDatabase.LoadAssetAtPath<Cubemap>(path);
         if (existing) return existing;
         const int size = 256;
         var rt = HDRenderUtilities.CreateReflectionProbeRenderTarget(size, GraphicsFormat.R16G16B16A16_SFloat);
         var strip = new Texture2D(size * 6, size, TextureFormat.RGBAHalf, false, true);
         var oldTarget = RenderTexture.active;
-        bool[] hidden = waters.Select(r => r.forceRenderingOff).ToArray();
+        bool[] hidden = excluded.Select(r => r.forceRenderingOff).ToArray();
         try
         {
-            foreach (var renderer in waters) renderer.forceRenderingOff = true;
+            foreach (var renderer in excluded) renderer.forceRenderingOff = true;
             var position = ProbeCapturePositionSettings.ComputeFrom(probe, null);
             HDRenderUtilities.Render(probe.settings, position, rt, out _, out _, true, true);
             for (int i = 0; i < 6; ++i)
@@ -113,7 +112,7 @@ public static class BenSongWaterSurface
         }
         finally
         {
-            for (int i = 0; i < waters.Length; ++i) waters[i].forceRenderingOff = hidden[i];
+            for (int i = 0; i < excluded.Length; ++i) excluded[i].forceRenderingOff = hidden[i];
             RenderTexture.active = oldTarget;
             rt.Release();
             Object.DestroyImmediate(rt);
@@ -158,7 +157,7 @@ public static class BenSongWaterSurface
         hd.influenceVolume.boxBlendDistancePositive = new Vector3(6, .26f, 5);
         hd.influenceVolume.boxBlendDistanceNegative = new Vector3(6, .26f, 5);
         hd.weight = .78f;
-        var cube = CaptureBanks(hd, waters);
+        var cube = CaptureEnvironment(Art + "HaiBoSong.exr", hd, waters);
         if (!cube) throw new InvalidDataException("Missing river reflection capture.");
         hd.customTexture = cube;
         EditorUtility.SetDirty(hd);
