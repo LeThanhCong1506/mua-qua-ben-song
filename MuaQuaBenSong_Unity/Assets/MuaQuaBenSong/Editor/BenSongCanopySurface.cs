@@ -64,23 +64,13 @@ public static class BenSongCanopySurface
         return material;
     }
 
-    static Mesh BakeBananaMesh(MeshFilter filter, int leafSlot, int level)
+    static void MapBananaBlades(Mesh mesh, int leafSlot, int level)
     {
-        var imported = PrefabUtility.GetCorrespondingObjectFromOriginalSource(filter);
-        if (!imported) throw new InvalidOperationException("Cannot locate original banana mesh.");
-        var source = imported.sharedMesh;
-        var path = Surfaces + "Banana_LOD" + level + ".asset";
-        var hash = "CanopyUV1_" + AssetDatabase.GetAssetDependencyHash(AssetDatabase.GetAssetPath(source));
-        var saved = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-        if (saved && AssetDatabase.GetLabels(saved).Contains(hash)) return saved;
-
-        var mesh = UnityEngine.Object.Instantiate(source);
-        mesh.name = "Banana_LOD" + level;
-        var uv = source.uv;
-        var colours = source.colors;
-        if (uv.Length != source.vertexCount || colours.Length != source.vertexCount)
+        var uv = mesh.uv;
+        var colours = mesh.colors;
+        if (uv.Length != mesh.vertexCount || colours.Length != mesh.vertexCount)
             throw new InvalidOperationException("Banana atlas requires UV0 and per-blade vertex colours.");
-        foreach (int index in new HashSet<int>(source.GetIndices(leafSlot)))
+        foreach (int index in new HashSet<int>(mesh.GetIndices(leafSlot)))
         {
             // Level 2 merges blades at subpixel distances. Use a single intact blade
             // there to keep triangles crossing two former leaves within the same tile.
@@ -93,6 +83,23 @@ public static class BenSongCanopySurface
         }
         mesh.uv = uv;
         if (mesh.tangents.Length != mesh.vertexCount) mesh.RecalculateTangents();
+    }
+
+    static Mesh BakeBananaMesh(MeshFilter filter, int? leafSlot, int level)
+    {
+        var imported = PrefabUtility.GetCorrespondingObjectFromOriginalSource(filter);
+        if (!imported) throw new InvalidOperationException("Cannot locate original banana mesh.");
+        var source = imported.sharedMesh;
+        string name = (leafSlot.HasValue ? "Banana_LOD" : "TripoBanana_LOD") + level;
+        var path = Surfaces + name + ".asset";
+        var revision = leafSlot.HasValue ? "CanopyUV1_" : "TripoBasalSheaths2_";
+        var hash = revision + AssetDatabase.GetAssetDependencyHash(AssetDatabase.GetAssetPath(source));
+        var saved = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if (saved && AssetDatabase.GetLabels(saved).Contains(hash)) return saved;
+        var mesh = UnityEngine.Object.Instantiate(source);
+        mesh.name = name;
+        if (leafSlot.HasValue) MapBananaBlades(mesh, leafSlot.Value, level);
+        else BenSongBananaBase.Sculpt(mesh);
         if (saved)
         {
             EditorUtility.CopySerialized(mesh, saved);
@@ -121,22 +128,23 @@ public static class BenSongCanopySurface
             foreach (var renderer in lods[level].renderers)
             {
                 var materials = renderer.sharedMaterials;
+                int blade = Array.FindIndex(materials, mat => mat.name == "banana_blade");
+                if (blade >= 0 || model == "Chuoi_Tripo_LOD")
+                {
+                    var filter = renderer.GetComponent<MeshFilter>();
+                    var mesh = BakeBananaMesh(filter, blade >= 0 ? (int?)blade : null, level);
+                    if (filter.sharedMesh != mesh)
+                    {
+                        filter.sharedMesh = mesh;
+                        PrefabUtility.RecordPrefabInstancePropertyModifications(filter);
+                        changed = true;
+                    }
+                }
                 bool slotsChanged = false;
                 for (int slot = 0; slot < materials.Length; slot++)
                 {
                     var replacement = Array.Find(surfaces, m => m.name == materials[slot].name);
                     if (!replacement) continue;
-                    if (replacement.name == "banana_blade")
-                    {
-                        var filter = renderer.GetComponent<MeshFilter>();
-                        var mesh = BakeBananaMesh(filter, slot, level);
-                        if (filter.sharedMesh != mesh)
-                        {
-                            filter.sharedMesh = mesh;
-                            PrefabUtility.RecordPrefabInstancePropertyModifications(filter);
-                            changed = true;
-                        }
-                    }
                     if (materials[slot] == replacement) continue;
                     materials[slot] = replacement;
                     slotsChanged = true;
@@ -154,7 +162,84 @@ public static class BenSongCanopySurface
     public static void Apply(Scene scene)
     {
         Bind("banana_clump", LeafMaterial("banana_clump", "banana_blade", "Banana_Colour", 1f));
+        Bind("Chuoi_Tripo_LOD");
         Bind("coconut_palm", LeafMaterial("coconut_palm", "palm_pinna", "Palm_Green", .53f),
             LeafMaterial("coconut_palm", "dry_pinna", "Palm_Dry", .80f));
+    }
+}
+
+// Sculpt the three pseudostems on a copy of the imported Tripo mesh. The original
+// folds, painted fibres, UV seams and canopy remain shared with the source model.
+internal static class BenSongBananaBase
+{
+    // Centres and radii measured on the imported cross section 3.5 cm above
+    // the foot in its normalized model coordinates (Unity mirrors the GLB X).
+    static readonly Vector3[] Stems = {
+        new(.018f, .002f, .034f), new(.042f, .057f, .035f), new(-.016f, .082f, .019f)
+    };
+    const float Rim = .16f;
+
+    static Vector3 Corm(Vector3 p)
+    {
+        float down = Mathf.Clamp01(1f - p.y / Rim);
+        if (down == 0f) return p;
+        Vector2 shift = Vector2.zero;
+        float weight = 0f;
+        for (int i = 0; i < Stems.Length; i++)
+        {
+            var stem = Stems[i];
+            var radial = new Vector2(p.x - stem.x, p.z - stem.y);
+            float distance = radial.sqrMagnitude / (stem.z * stem.z);
+            // A soft assignment keeps the joined rim continuous between stems.
+            float w = Mathf.Exp(-1.3f * distance);
+            float a = Mathf.Atan2(radial.y, radial.x);
+            float fold = .5f + .5f * Mathf.Cos(4f * a + 2.4f * i + .93f * down);
+            float spread = .22f + .25f*fold*fold*fold + .05f*Mathf.Sin(3f*a + i);
+            shift += w * spread * radial;
+            weight += w;
+        }
+        // The stems sprout from a common corm. Its gentle expansion keeps the
+        // surface between adjacent stalks from folding back on itself.
+        var cluster = .35f * new Vector2(p.x - .019f, p.z - .048f);
+        shift = down * down * (cluster + shift / Mathf.Max(weight, 1e-7f));
+        return new Vector3(p.x + shift.x, p.y - .065f*down*down*down, p.z + shift.y);
+    }
+
+    public static void Sculpt(Mesh mesh)
+    {
+        var vertices = mesh.vertices;
+        var normals = mesh.normals;
+        var tangents = mesh.tangents;
+        if (tangents.Length != vertices.Length)
+        {
+            mesh.RecalculateTangents();
+            tangents = mesh.tangents;
+        }
+        const float step = .0001f;
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            var p = vertices[i];
+            if (p.y >= Rim) continue;
+            // Transform the original normal/tangent basis by the local deformation,
+            // keeping split material/UV vertices continuous on the three stems.
+            var dx = Corm(p + Vector3.right*step) - Corm(p - Vector3.right*step);
+            var dy = Corm(p + Vector3.up*step) - Corm(p - Vector3.up*step);
+            var dz = Corm(p + Vector3.forward*step) - Corm(p - Vector3.forward*step);
+            dx /= 2f*step;
+            dy /= 2f*step;
+            dz /= 2f*step;
+            var n = normals[i];
+            n = (Vector3.Cross(dy,dz)*n.x + Vector3.Cross(dz,dx)*n.y + Vector3.Cross(dx,dy)*n.z).normalized;
+            var t = tangents[i];
+            Vector3 direction = dx*t.x + dy*t.y + dz*t.z;
+            direction = Vector3.ProjectOnPlane(direction, n).normalized;
+            vertices[i] = Corm(p);
+            normals[i] = n;
+            tangents[i] = new Vector4(direction.x, direction.y, direction.z, t.w);
+        }
+        mesh.vertices = vertices;
+        mesh.normals = normals;
+        mesh.tangents = tangents;
+        mesh.RecalculateBounds();
     }
 }

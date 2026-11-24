@@ -348,13 +348,78 @@ def broad_sheet(p,tex,start,a,spread,rise,dip,width,tint,rng):
     p.sheet(tex,shape,tint,across=6,along=13,mirror=rng.random()<.5)
 
 
+def banana_foot(plant, start, stem, height, radius, plant_index, tint):
+    """Build the lower pseudostem and its overlapping outer leaf bases as one material."""
+    rng = random.Random(8243 + plant_index)
+    phase = plant_index * 2.4 + .27
+
+    def girth(y, angle):
+        t = max(0., y / height)
+        core = radius * (1.13 - .57*t + .12*(1-min(t, 1.))**5)
+        flare = math.exp(-max(y, 0.) / (1.12*radius))
+        ribs = .10*math.cos(3*angle + phase + t*3) + .05*math.sin(5*angle-phase)
+        # Three folded leaf bases meet the corm; its buried side stays rounded on slopes.
+        return (core + radius * flare * (.59 + ribs)) * max(.22, 1. - .033*(min(0.,y)/radius)**2)
+
+    def point(y, angle, lift=0.):
+        return stem(max(0., y/height)) + Y*min(0., y) + direction(angle)*(girth(y,angle)+lift)
+
+    levels = np.r_[radius*np.array([-5.4,-3.2,-1.6,-.55,0,.39,.92,1.6]),
+                   np.linspace(.23,1.,8)*height]
+    sides = 24
+    verts, uv, faces = [], [], []
+    for row,y in enumerate(levels):
+        for i in range(sides+1):
+            a = TAU*i/sides
+            verts.append(point(y,a))
+            uv.append((i/sides + .055*plant_index, 1-y/height))
+            k=row*(sides+1)+i
+            if row and i: faces.extend([(k-sides-2,k-1,k),(k-sides-2,k,k-sides-1)])
+    faces.extend((0, i, i+1) for i in range(1,sides-1))
+    plant.surface("banana_stem",verts,uv,faces,tint)
+
+    # Some old sheaths clasp the stem while others curl out and lie along the soil.
+    # Place the longest folds on the outside of the colony where they have room.
+    outer = math.atan2(start[2]+.015,start[0]-.06)
+    for i in range(5):
+        heading = outer + i*2.399963 + rng.uniform(-.13,.13)
+        outside = .5 + .5*math.cos(heading-outer)
+        top = radius*rng.uniform(2.7,4.4)
+        span = rng.uniform(.51,.79)
+        reach = radius*(.18 + outside*rng.uniform(.58,1.20))
+        u0 = rng.uniform(.04,.64)
+        verts,uv,faces = [],[],[]
+        for row,t in enumerate(np.linspace(0,1,9)):
+            for col,s in enumerate(np.linspace(-1,1,7)):
+                # A torn sloping rim and rolled margins give the sheath a papery cross section.
+                rim = top*(1-.26*s*s+.14*s + .05*math.sin(4.3*s+i))
+                y = (1-t)*rim - t*radius*(.85+.44*s) + radius*.23*math.sin(t*math.pi)
+                angle = heading + .19*(1-t) + s*span*(.80+.31*math.sin(math.pi*t)-.62*t*t)
+                lift = radius*(.07+.08*abs(s)**3 + .06*math.sin(math.pi*t)) + reach*t*t
+                lift -= radius*.12*(1-t)**5
+                verts.append(point(y,angle,lift))
+                uv.append((u0 + (s+1)*.16, .15 + .69*t))
+                k=row*7+col
+                if row and col: faces.extend([(k-8,k-7,k),(k-8,k,k-1)])
+        shade = rng.uniform(.82,.99)
+        plant.surface("banana_stem",verts,uv,faces,(.91*shade,.68*shade,.44*shade))
+    for i in range(4 if plant_index < 2 else 2):
+        angle = outer + rng.uniform(-1.7,1.7)
+        radial,side = direction(angle), direction(angle+math.pi/2)
+        origin = point(radius*.32,angle)
+        length = rng.uniform(1.05,1.95)*radius
+        knots = np.linspace(0,1,6)
+        centers = [origin + radial*length*t + side*(.36*radius*math.sin(t*4+i)*t)
+                   - Y*radius*(.10*t+1.74*t*t) for t in knots]
+        plant.tube("banana_stem",centers,radius*(.055*(1-knots)+.014),(.66,.51,.34),sides=5)
+
+
 def banana():
     rng=random.Random(55271);p=Plant("banana_clump")
     for n,(cx,cz,h,r,slant) in enumerate([(-.10,-.08,1.47,.135,-.09),(.12,.10,1.23,.119,.12),(.22,-.16,.67,.068,.06)]):
         start=np.array([cx,0.,cz]);d=direction(0.13+n*1.3)
         stem=lambda t:start+d*(slant*t**1.4)+Y*(h*t)
-        ts=np.linspace(0,1,10)
-        p.tube("banana_stem",[stem(t) for t in ts],[r*(1.13-.57*t+.12*(1-t)**5) for t in ts],shade(rng,.96),sides=17)
+        banana_foot(p,start,stem,h,r,n,shade(rng,.96))
         # Loose, weathered lengths of the lowest pseudostem sheaths curl out toward the soil.
         for sleeve in range(5):
             phi=sleeve*2.399963+.46*n
@@ -419,13 +484,79 @@ def palm_leaflet(plant, root, side, tangent, length, width, sag, roll, mat, tint
     plant.surface(mat,vertices,uv,triangles,tint)
 
 
+def root_cord(plant, material, path, radii, tint, sides, uv_origin, tile_size):
+    """Metric UVs keep the stem photography at bark scale on the smaller roots."""
+    path=np.asarray(path)
+    distance=np.r_[0.,np.cumsum(np.linalg.norm(np.diff(path,axis=0),axis=1))]
+    before=len(plant.data[material][1])
+    plant.tube(material,path,radii,tint,sides)
+    # Hold the circumferential scale nearly constant along a taper, avoiding a
+    # seam that walks across the face of the root as its circumference shrinks.
+    span=TAU*max(radii)/tile_size
+    plant.data[material][1][before:]=[(uv_origin[0]+span*j/sides,uv_origin[1]-s/tile_size)
+                                      for s in distance for j in range(sides+1)]
+
+
+def palm_foot(plant, trunk, radius, height):
+    mat="coconut_bark";rng=random.Random(30944)
+    # The root-initiation zone is part of the bole, wider and darker at the soil line.
+    ts=np.r_[[-.52/height,-.31/height,-.16/height,-.072/height],np.linspace(0,1,89)]
+    def center(t):
+        return trunk(t) if t>=0 else trunk(0)+np.array([.066*t,height*t,-.02*t])
+    def width(t):
+        if t < 0: return np.interp(t*height,[-.52,-.31,-.16,-.072,0],[.20,.31,.39,.405,.39])
+        return radius(t)+.096*math.exp(-t*height*5.9)
+    def surface_point(t, a):
+        xz=direction(a)
+        y=t*height
+        zone=max(0.,1-abs(y+.015)/.58)**1.15
+        bulge=zone*(.029*math.sin(3*a+.7)+.018*math.cos(5*a-y*1.4)+.012*math.cos(9*a+.3))
+        return center(t)+(width(t)+bulge)*xz
+    sides=26;ps=[];uv=[];faces=[];col=[]
+    for i,t in enumerate(ts):
+        for j in range(sides+1):
+            # Increasing angle follows the glTF trunk winding of Plant.tube().
+            a=-TAU*j/sides
+            ps.append(surface_point(t,a))
+            uv.append((j/sides,6.7*(1-t)))
+            damp=max(0.,min(1.,(.42-t*height)/.45))*(.70+.14*math.sin(3*a+.8)+.1*math.cos(7*a))
+            col.append((.83-.16*damp,.85-.24*damp,.81-.27*damp))
+            if i and j:
+                q=i*(sides+1)+j
+                faces.extend([(q-sides-2,q-sides-1,q),(q-sides-2,q,q-1)])
+    plant.surface(mat,ps,uv,faces,(1,1,1))
+    plant.data[mat][3][-len(col):]=col
+    # Dense adventitious roots issue in uneven fans. Most quickly re-enter
+    # the soil; scattered shorter initials remain visible higher on the heel.
+    for i in range(56):
+        a=i*2.399963+rng.uniform(-.19,.19)
+        out=direction(a); side=direction(a+math.pi/2)
+        emergence=rng.uniform(.016,.195)*(.85+.22*math.cos(a-.6))
+        stem=surface_point(emergence/height,a)-out*.012
+        spread=rng.uniform(.055,.24)*(1.18 if i%8==0 else 1)
+        diameter=rng.uniform(.009,.018)*(1.36 if i%8==0 else 1.)
+        bend=rng.uniform(-.08,.08);sag=rng.uniform(.18,.37)
+        s=np.array([0.,.20,.48,.76,1.])
+        path=[stem+out*(spread*u)+side*(bend*math.sin(math.pi*u)*u)+
+              Y*(.024*math.sin(2.7*u)-sag*u**1.45) for u in s]
+        tint=rng.uniform(.68,1.)
+        root_cord(plant,mat,path,diameter*(1-.80*s),np.array([.91,.68,.48])*tint,
+                  6,(rng.random(),rng.random()),.76)
+    for i in range(39):
+        a=i*2.399963+rng.uniform(-.30,.30)
+        t=rng.uniform(.115,.298)/height
+        out=direction(a); shoulder=surface_point(t,a)
+        path=[shoulder-out*.012,shoulder+out*.008,shoulder+out*.023-Y*rng.uniform(.001,.014)]
+        r=rng.uniform(.007,.015)
+        root_cord(plant,mat,path,[r,r*.83,.002],(.86,.69,.51),5,(rng.random(),rng.random()),.7)
+
+
 def coconut():
     rng=random.Random(88613);p=Plant("coconut_palm")
     h=5.00
     def trunk(t): return np.array([.93*t-0.38*math.sin(TAU*.83*t),h*t,-.32*t+.13*math.sin(math.pi*t)])
-    T=np.linspace(0,1,89)
     radius=lambda t:.154-.048*t+.14*math.exp(-t*17)+.0029*math.sin(TAU*(t*30+.20*math.sin(8*t)))
-    p.tube("coconut_bark",[trunk(t) for t in T],[radius(t) for t in T],(.83,.85,.81),sides=18,repeat=6.7)
+    palm_foot(p,trunk,radius,h)
     crown=trunk(1)
     for i in range(17):
         a=i*2.399963+rng.uniform(-.20,.20)
@@ -467,20 +598,78 @@ def coconut():
     return p
 
 
+def culm_sheath(plant, base, radius, tall, bearing, tint):
+    # A single overlapping, three-quarter wrap with a pointed torn edge. Its
+    # lower margin grows slightly through the culm and the soil.
+    angles=np.linspace(-2.62,2.62,15);ps=[];uv=[];faces=[]
+    for i,h in enumerate((0.,.23,.65,1.)):
+        for j,delta in enumerate(angles):
+            angle=bearing+delta
+            tip=(1-abs(delta)/2.7)**1.9
+            profile=.27+.68*tip+.045*math.sin(delta*6+bearing)
+            r=radius*(1.17-.23*h+.12*h*tip+.20*h**3*tip)
+            ps.append(base+direction(angle)*r+Y*(h*tall*profile))
+            uv.append((.25+delta*.064, .82-h*tall*.8))
+            if i and j:
+                k=i*len(angles)+j
+                faces.extend([(k-len(angles)-1,k-1,k),(k-len(angles)-1,k,k-len(angles))])
+    plant.surface("bamboo_stem",ps,uv,faces,tint)
+
+
+def bamboo_foot(plant, base, radius, bearing, rng):
+    mat="bamboo_stem";out=direction(bearing);side=direction(bearing+math.pi/2)
+    # The stem enters a rooted node before turning sideways into a short
+    # jointed rhizome. A few arcs remain visible at the edge of a bamboo clump.
+    culm_sheath(plant,base-Y*.027,radius,rng.uniform(.19,.34),bearing+rng.uniform(-1.3,1.3),
+                np.array([1.,.75,.44])*rng.uniform(.67,.93))
+    bend=rng.uniform(-.10,.10);reach=rng.uniform(.20,.39);depth=rng.uniform(.49,.72)
+    nodes=np.array([0.,.12,.27,.31,.35,.54,.58,.62,.81,1.])
+    paths=[base+out*(u*reach)+side*(bend*math.sin(u*math.pi*.92))+
+           Y*(-.023+.085*math.sin(u*math.pi*.94)-depth*u**3.1) for u in nodes]
+    radii=radius*(1-.74*nodes)*np.array([.94,1.02,1.00,1.17,.98,.94,1.12,.94,.91,.79])
+    root_cord(plant,mat,paths,radii,np.array([.93,.69,.43])*rng.uniform(.72,.95),8,
+              (rng.random(),rng.random()),.49)
+    for j in range(7):
+        angle=bearing+rng.uniform(-2.7,2.7);run=direction(angle)
+        root=base+run*radius*.77+Y*rng.uniform(.025,.095)
+        length=rng.uniform(.09,.24);r=rng.uniform(.004,.009);drop=rng.uniform(.14,.27)
+        ts=np.array([0.,.23,.52,.83,1.])
+        paths=[root+run*(length*t)+direction(angle+1.57)*(.019*math.sin(t*4+j))-
+               Y*(.027*t+drop*t*t) for t in ts]
+        root_cord(plant,mat,paths,r*(1-.79*ts),np.array([.96,.79,.54])*rng.uniform(.64,.93),5,
+                  (rng.random(),rng.random()),.44)
+
+
 def bamboo():
     rng=random.Random(39676);p=Plant("bamboo_clump")
+    roots_rng=random.Random(80285)
     for i in range(8):
         a=i*2.399963+rng.uniform(-.15,.15);f=direction(a)
         root=f*rng.uniform(.1,.32);h=rng.uniform(4.45,5.52);sway=rng.uniform(.39,1.06)
         rad=rng.uniform(.032,.054);joints=rng.randint(14,18)
         slender=direction(a+1.57)*rng.uniform(-.20,.20)
         def stalk(t):return root+Y*(h*t-.16*t**5)+f*(sway*(.10*t+.90*t**2.4))+slender*math.sin(t*math.pi)
-        tt=[0.];rr=[rad*1.12]
+        tt=[-.72/h,-.36/h,-.17/h,-.077/h,-.019/h,.025/h,.055/h,.075/h,.096/h,.14/h]
+        rr=[rad*.22,rad*.84,rad*1.20,rad*1.52,rad*1.66,rad*1.42,rad*1.31,rad*1.44,rad*1.22,rad*1.08]
         for j in range(1,joints+1):
             t=j/joints;r=rad*(1-.77*t)
             tt.extend([t-.010,t-.005,t]);rr.extend([r,1.23*r,r])
         culm_tint=np.array(shade(rng)) * np.array([.70,.82,.58] if i%3 else [.88,.84,.57])
-        p.tube("bamboo_stem",[stalk(t) for t in tt],rr,culm_tint,sides=8,repeat=2)
+        p.tube("bamboo_stem",[stalk(t) if t>=0 else root+Y*h*t for t in tt],rr,culm_tint,sides=8,repeat=2)
+        bamboo_foot(p,root,rad,a,roots_rng)
+        if i in (1,4,6):
+            # New spears form beyond the mature culms, bearing dry clasping
+            # sheaths that peel back as the green shoot emerges.
+            shoot_dir=direction(a+roots_rng.uniform(-.33,.33));shoot=root+shoot_dir*roots_rng.uniform(.16,.37)
+            sh=roots_rng.uniform(.22,.46); r=roots_rng.uniform(.035,.053)
+            heights=np.array([-.63/sh,-.16/sh,-.06,0,.16,.43,.66,.87,1.])
+            ps=[shoot+Y*t*sh+shoot_dir*max(t,0)**1.3*.061 for t in heights]
+            p.tube("bamboo_stem",ps,r*np.array([.23,.95,1.16,1.21,1.15,.90,.63,.30,.03]),
+                   [.72,.80,.56],sides=8,repeat=.51)
+            for layer in range(3):
+                t=layer*.22
+                culm_sheath(p,shoot+Y*(t*sh-.022)+shoot_dir*t**1.3*.061, r*(1.18-.76*t),
+                            sh*(.75-.16*layer),a+2.4*layer,(.94-.09*layer,.69+.02*layer,.40))
         for j in range(8):
             t=.37+.084*j+rng.uniform(-.020,.020)
             b=a+rng.uniform(-1.24,1.24);along=direction(b);start=stalk(t)
