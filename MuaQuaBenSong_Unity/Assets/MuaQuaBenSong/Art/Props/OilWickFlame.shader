@@ -63,18 +63,20 @@ Shader "BenSong/Oil Wick Flame"
                     if (h<=0 || h>=1) continue;
                     float tip = h*h;
                     float2 axis = tip * float2(.10*i.motion.x + .058*sin(7*h - 5*i.motion.w), .09*i.motion.y + .048*sin(8*h - 4*i.motion.w));
-                    float radius = (.054 + .38*sqrt(h)) * pow(1-h, .85);
+                    float radius = (.054 + .38*sqrt(h)) * pow(abs(1-h), .85);
                     radius *= 1 + tip*(.07*sin(12*h - 8*i.motion.w) + .041*i.motion.z);
                     float radial = length((p.xz-axis)*float2(.87,1.12))/max(.001,radius);
                     float density = (1-smoothstep(.76,1.17,radial)) * smoothstep(0,.055,h);
-                    float mantle = 1-smoothstep(.10,.62,abs(radial-.60));
+                    float mantleRadius = .52 + .07*sin(7*h-4.3*i.motion.w);
+                    float mantle = 1-smoothstep(.07,.53,abs(radial-mantleRadius));
                     float darkFuel = (1-smoothstep(.04,.24,h))*(1-smoothstep(.24,.69,radial));
                     float hot = smoothstep(.055,.31,h)*(1-smoothstep(.70,1.03,h));
-                    float3 amber = lerp(float3(1.0,.26,.028), float3(1.0,.69,.245), hot*(.47+.53*mantle));
+                    float rim = smoothstep(.53,.95,radial);
+                    float3 amber = lerp(float3(1.0,.12,.007), float3(1.0,.59,.15), hot*(1-rim)*(.64+.36*mantle));
                     float blue = (1-smoothstep(.045,.20,h)) * smoothstep(.20,.70,radial);
                     float3 emission = lerp(amber,float3(.19,.37,1.),blue) * (1-.81*darkFuel);
                     float amount = density * opticalStep;
-                    radiance += transmission * amount * emission * (.48 + .75*mantle + .32*hot);
+                    radiance += transmission * amount * emission * (.36 + .60*mantle + .28*hot) * (1-.40*rim);
                     transmission *= exp2(-.62*amount);
                 }
                 return float4(radiance * _Luminance * GetCurrentExposureMultiplier(), 1-transmission);

@@ -219,8 +219,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   active: 1
   quality:
-    m_OverrideState: 0
-    m_Value: 1
+    m_OverrideState: 1
+    m_Value: 0
   enabled:
     m_OverrideState: 1
     m_Value: 1
@@ -521,6 +521,7 @@ MonoBehaviour:
   - {fileID: 4614105502039531379}
   - {fileID: 1921241320409377394}
   - {fileID: -4460811265068011728}
+  - {fileID: 975891105464127363}
 --- !u!114 &713438132528020032
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -549,6 +550,34 @@ MonoBehaviour:
   saturation:
     m_OverrideState: 1
     m_Value: -7
+--- !u!114 &975891105464127363
+MonoBehaviour:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f034cba68ab55e046ae1445a42f18c0e, type: 3}
+  m_Name: IndirectLightingController
+  m_EditorClassIdentifier: 
+  active: 1
+  indirectDiffuseLightingMultiplier:
+    m_OverrideState: 1
+    m_Value: 1.2
+  indirectDiffuseLightingLayers:
+    m_OverrideState: 0
+    m_Value: 65535
+  reflectionLightingMultiplier:
+    m_OverrideState: 0
+    m_Value: 1
+  reflectionLightingLayers:
+    m_OverrideState: 0
+    m_Value: 65535
+  reflectionProbeIntensityMultiplier:
+    m_OverrideState: 0
+    m_Value: 1
 --- !u!114 &1921241320409377394
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -564,7 +593,7 @@ MonoBehaviour:
   active: 1
   quality:
     m_OverrideState: 1
-    m_Value: 0
+    m_Value: 3
   enable:
     m_OverrideState: 1
     m_Value: 1
@@ -586,20 +615,20 @@ MonoBehaviour:
     m_OverrideState: 1
     m_Value: 0
   m_MaxRaySteps:
-    m_OverrideState: 0
-    m_Value: 32
+    m_OverrideState: 1
+    m_Value: 16
   m_DenoiseSS:
     m_OverrideState: 0
     m_Value: 1
   m_HalfResolutionDenoiserSS:
-    m_OverrideState: 0
-    m_Value: 0
+    m_OverrideState: 1
+    m_Value: 1
   m_DenoiserRadiusSS:
     m_OverrideState: 0
     m_Value: 0.6
   m_SecondDenoiserPassSS:
-    m_OverrideState: 0
-    m_Value: 1
+    m_OverrideState: 1
+    m_Value: 0
   lastBounceFallbackHierarchy:
     m_OverrideState: 0
     m_Value: 3

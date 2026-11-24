@@ -75,8 +75,19 @@ public static class BenSongWeather
         bounce.enable.Override(true);
         bounce.tracing.Override(RayCastingMode.RayMarching);
         bounce.fullResolutionSS.Override(false);
-        bounce.quality.Override((int)ScalableSettingLevelParameter.Level.Low);
+        bounce.quality.Override(ScalableSettingLevelParameter.LevelCount);
+        // The HDRP 17 public setters change values while the Volume stack also
+        // requires each wrapped parameter's override flag.
+        var bounceSettings = new SerializedObject(bounce);
+        foreach (var field in new[]{"m_MaxRaySteps","m_HalfResolutionDenoiserSS","m_SecondDenoiserPassSS"})
+            bounceSettings.FindProperty(field).FindPropertyRelative("m_OverrideState").boolValue = true;
+        bounceSettings.ApplyModifiedPropertiesWithoutUndo();
+        bounce.maxRaySteps = 16;
+        bounce.halfResolutionDenoiserSS = true;
+        bounce.secondDenoiserPassSS = false;
         bounce.depthBufferThickness.Override(.10f);
+        var indirect = Component<IndirectLightingController>(profile);
+        indirect.indirectDiffuseLightingMultiplier.Override(1.20f);
         var occlusion = Component<ScreenSpaceAmbientOcclusion>(profile);
         occlusion.quality.Override((int)ScalableSettingLevelParameter.Level.Low);
         occlusion.intensity.Override(.54f);
@@ -90,6 +101,7 @@ public static class BenSongWeather
         contact.maxDistance.Override(13f);
         contact.fadeDistance.Override(4f);
         var reflection = Component<ScreenSpaceReflection>(profile);
+        reflection.quality.Override((int)ScalableSettingLevelParameter.Level.Low);
         reflection.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.PBRAccumulation);
         reflection.accumulationFactor.Override(.70f);
         // HDRP exposes the thresholds as floats. Enable their volume overrides too.
@@ -105,7 +117,7 @@ public static class BenSongWeather
         serializedReflection.ApplyModifiedPropertiesWithoutUndo();
         var blur = Component<MotionBlur>(profile);
         blur.intensity.Override(0f);
-        foreach (var component in new VolumeComponent[]{sky,fog,exposure,grade,shadows,bounce,occlusion,contact,reflection,blur})
+        foreach (var component in new VolumeComponent[]{sky,fog,exposure,grade,shadows,bounce,indirect,occlusion,contact,reflection,blur})
             EditorUtility.SetDirty(component);
         EditorUtility.SetDirty(profile);
         AssetDatabase.SaveAssetIfDirty(profile);
@@ -148,13 +160,38 @@ public static class BenSongWeather
             }
             else
             {
-                light.intensity = 580f;
+                light.intensity = 820f;
                 light.colorTemperature = 8250f;
             }
         }
+        // Broad, diffuse return from the damp courtyard reaches the porch beams
+        // even when the camera faces away from the ground used by screen-space GI.
+        const string porchFillName = "Ánh sân hắt dưới mái lá";
+        var bounceSource = rig.transform.Find(porchFillName);
+        if (!bounceSource)
+        {
+            bounceSource = new GameObject(porchFillName,typeof(Light),typeof(HDAdditionalLightData)).transform;
+            bounceSource.SetParent(rig.transform,false);
+        }
+        bounceSource.SetPositionAndRotation(new Vector3(3.55f,1.37f,1.30f),
+            Quaternion.LookRotation(new Vector3(.12f,.47f,-1f)));
+        var porchLight = bounceSource.GetComponent<Light>();
+        porchLight.type = LightType.Rectangle;
+        porchLight.lightmapBakeType = LightmapBakeType.Realtime;
+        porchLight.shadows = LightShadows.None;
+        porchLight.lightUnit = LightUnit.Lumen;
+        porchLight.intensity = 4600f;
+        porchLight.range = 7.6f;
+        porchLight.useColorTemperature = true;
+        porchLight.colorTemperature = 5700f;
+        var porchData = bounceSource.GetComponent<HDAdditionalLightData>();
+        porchData.shapeWidth = 4.6f;
+        porchData.shapeHeight = 1.3f;
+        porchData.affectSpecular = false;
+        porchData.affectsVolumetric = false;
     }
 
-    public static void CapturePorch(Scene scene)
+    public static void CapturePorch(Scene scene, bool refresh = false)
     {
         const string name = "Phản chiếu dưới hiên";
         var rig = scene.GetRootGameObjects().Single(o => o.name == RigName);
@@ -175,7 +212,8 @@ public static class BenSongWeather
         probe.influenceVolume.boxBlendDistancePositive = new Vector3(1.3f,.6f,1.4f);
         probe.influenceVolume.boxBlendDistanceNegative = new Vector3(1.3f,.6f,1.4f);
         probe.weight = .82f;
-        probe.customTexture = BenSongWaterSurface.CaptureEnvironment("Assets/MuaQuaBenSong/Art/Lighting/HienNha.exr", probe);
+        probe.customTexture = BenSongWaterSurface.CaptureEnvironment("Assets/MuaQuaBenSong/Art/Lighting/HienNha.exr", probe,
+            System.Array.Empty<MeshRenderer>(), refresh);
         if (!probe.customTexture) throw new InvalidDataException("Missing porch reflection capture.");
         EditorUtility.SetDirty(probe);
     }
@@ -186,6 +224,7 @@ public static class BenSongWeather
         if (scene.path != BenSongScenes.Riverside || EditorApplication.isPlaying)
             throw new System.InvalidOperationException("Open the riverside scene in Edit Mode.");
         Apply(scene);
+        CapturePorch(scene, true);
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene)) throw new IOException(scene.path);
         (RenderPipelineManager.currentPipeline as HDRenderPipeline)?.RequestSkyEnvironmentUpdate();

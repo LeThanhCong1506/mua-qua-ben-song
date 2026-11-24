@@ -88,10 +88,10 @@ public static class BenSongWaterSurface
         return material;
     }
 
-    internal static Cubemap CaptureEnvironment(string path, HDAdditionalReflectionData probe, params MeshRenderer[] excluded)
+    internal static Cubemap CaptureEnvironment(string path, HDAdditionalReflectionData probe, MeshRenderer[] excluded, bool refresh = false)
     {
         var existing = AssetDatabase.LoadAssetAtPath<Cubemap>(path);
-        if (existing) return existing;
+        if (existing && !refresh) return existing;
         const int size = 256;
         var rt = HDRenderUtilities.CreateReflectionProbeRenderTarget(size, GraphicsFormat.R16G16B16A16_SFloat);
         var strip = new Texture2D(size * 6, size, TextureFormat.RGBAHalf, false, true);

@@ -15,6 +15,9 @@ public static class BenSongGroundCover
     const string Brushes = Vegetation + "/GroundCover";
     const float TileSize = 10f;
     const string UnderstoryName = "Cỏ bò dưới tán";
+    const float RunnerLodSize = 6.3f;
+    const float RunnerNear = .91f, RunnerCull = .39f;
+    enum BrushDetail { Original, Mixed, Far }
 
     sealed class Brush
     {
@@ -65,12 +68,12 @@ public static class BenSongGroundCover
             }
         }
 
-        static void SetLevels(Transform parent, LOD[] levels)
+        static void SetLevels(Transform parent, LOD[] levels, float lodSize = TileSize)
         {
             var group = parent.gameObject.AddComponent<LODGroup>();
             group.SetLODs(levels);
             group.localReferencePoint = Vector3.up;
-            group.size = TileSize;
+            group.size = lodSize;
         }
 
         public void Finish()
@@ -83,8 +86,8 @@ public static class BenSongGroundCover
                 SetLevels(herbs, new[] { new LOD(.22f, herbRenderers.ToArray()) });
             else Object.DestroyImmediate(herbs.gameObject);
             if (runnerLevels[0].Count > 0)
-                SetLevels(runners, new[] { new LOD(.91f, runnerLevels[0].ToArray()),
-                    new LOD(.39f, runnerLevels[1].ToArray()) });
+                SetLevels(runners, new[] { new LOD(RunnerNear, runnerLevels[0].ToArray()),
+                    new LOD(RunnerCull, runnerLevels[1].ToArray()) }, RunnerLodSize);
             else Object.DestroyImmediate(runners.gameObject);
         }
     }
@@ -148,27 +151,44 @@ public static class BenSongGroundCover
     }
 
     static Brush MakeBrush(string name, int variant, int tuftCount, float radius, System.Random rng,
-        bool distanceMesh = false)
+        BrushDetail detail = BrushDetail.Original)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{Vegetation}/{name}.prefab");
         var lods = prefab.GetComponent<LODGroup>().GetLODs();
         var renderers = lods[1].renderers;
         var materials = renderers.SelectMany(r => r.sharedMaterials).Distinct().ToArray();
-        if (distanceMesh)
-        {
-            // New projects may not have a far level in their vegetation prefabs yet.
-            // The shipped far GLB omits textures and reuses the near brush material.
-            if (materials.Length != 1) throw new InvalidDataException("Expected one creeping-grass atlas.");
-            prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
-                $"Assets/MuaQuaBenSong/Art/Vegetation/LOD/Far/{name}_LOD2.glb");
-            renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
-        }
         var pieces = materials.ToDictionary(m => m, m => new List<CombineInstance>());
-        var originals = renderers.Select(r => r.GetComponent<MeshFilter>().sharedMesh).Distinct();
-        var readable = originals.ToDictionary(m => m, ReadableMesh);
+        var readable = new Dictionary<Mesh,Mesh>();
         var merged = new List<CombineInstance>();
         try
         {
+            List<(Material material, CombineInstance instance)> Parts(GameObject model, Renderer[] source, bool distance)
+            {
+                var result = new List<(Material,CombineInstance)>();
+                foreach (var renderer in source)
+                {
+                    var original = renderer.GetComponent<MeshFilter>().sharedMesh;
+                    if (!readable.TryGetValue(original, out var mesh))
+                        readable[original] = mesh = ReadableMesh(original);
+                    var local = model.transform.worldToLocalMatrix * renderer.localToWorldMatrix;
+                    var slots = renderer.sharedMaterials;
+                    for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                        result.Add((distance ? materials[0] : slots[sub],
+                            new CombineInstance { mesh = mesh, subMeshIndex = sub, transform = local }));
+                }
+                return result;
+            }
+
+            var nearParts = Parts(prefab,renderers,false);
+            var farParts = nearParts;
+            if (detail != BrushDetail.Original)
+            {
+                // The distance GLB has no textures. Both shapes share the same living-leaf atlas.
+                if (materials.Length != 1) throw new InvalidDataException("Expected one creeping-grass atlas.");
+                var far = AssetDatabase.LoadAssetAtPath<GameObject>(
+                    $"Assets/MuaQuaBenSong/Art/Vegetation/LOD/Far/{name}_LOD2.glb");
+                farParts = Parts(far,far.GetComponentsInChildren<MeshRenderer>(true),true);
+            }
             for (int i = 0; i < tuftCount; i++)
             {
                 float angle = Range(rng, 0, 2 * Mathf.PI);
@@ -177,14 +197,15 @@ public static class BenSongGroundCover
                 float width = Range(rng, .68f, 1.20f);
                 var pose = Matrix4x4.TRS(offset, Quaternion.Euler(0, Range(rng, 0, 360), 0),
                     new Vector3(width, Range(rng, .64f, 1.13f), width));
-                foreach (var renderer in renderers)
+                // Interleave finer leaves among cheaper runners even up close: both
+                // source meshes follow the same stems, shape, size and texture.
+                var parts = detail == BrushDetail.Far || (detail == BrushDetail.Mixed && i % 4 != 0)
+                    ? farParts : nearParts;
+                foreach (var part in parts)
                 {
-                    var mesh = readable[renderer.GetComponent<MeshFilter>().sharedMesh];
-                    var local = prefab.transform.worldToLocalMatrix * renderer.localToWorldMatrix;
-                    var slots = renderer.sharedMaterials;
-                    for (int sub = 0; sub < mesh.subMeshCount; sub++)
-                        pieces[distanceMesh ? materials[0] : slots[sub]].Add(new CombineInstance
-                            { mesh = mesh, subMeshIndex = sub, transform = pose * local });
+                    var instance = part.instance;
+                    instance.transform = pose * instance.transform;
+                    pieces[part.material].Add(instance);
                 }
             }
             foreach (var material in materials)
@@ -193,7 +214,7 @@ public static class BenSongGroundCover
                 mesh.CombineMeshes(pieces[material].ToArray(), true, true);
                 merged.Add(new CombineInstance { mesh = mesh, transform = Matrix4x4.identity });
             }
-            var patch = new Mesh { name = $"{name}_{variant}" + (distanceMesh ? "_Far" : "") };
+            var patch = new Mesh { name = $"{name}_{variant}" + (detail == BrushDetail.Far ? "_Far" : "") };
             patch.CombineMeshes(merged.ToArray(), false, false);
             if (patch.vertexCount == 0) throw new InvalidDataException("Empty ground-cover mesh " + patch.name);
             return new Brush { levels = new[] { SaveMesh(patch) }, materials = materials, tufts = tuftCount };
@@ -259,10 +280,39 @@ public static class BenSongGroundCover
     static Brush MakeRunners(int variant, int count, float radius)
     {
         int seed = 12943 + variant * 478;
-        var near = MakeBrush("co_bo_thap", variant, count, radius, new System.Random(seed));
-        var far = MakeBrush("co_bo_thap", variant, count, radius, new System.Random(seed), true);
+        var near = MakeBrush("co_bo_thap", variant, count, radius, new System.Random(seed), BrushDetail.Mixed);
+        var far = MakeBrush("co_bo_thap", variant, count, radius, new System.Random(seed), BrushDetail.Far);
         near.levels = new[] { near.levels[0], far.levels[0] };
         return near;
+    }
+
+    static Brush[] RunnerBrushes() => new[] { MakeRunners(1, 10, .88f), MakeRunners(2, 14, 1.08f) };
+
+    public static string RefreshRunnerLods(Scene scene)
+    {
+        var cover = scene.GetRootGameObjects().Single(o => o.name == RootName);
+        var layer = cover.transform.Find(UnderstoryName);
+        if (!layer) throw new InvalidDataException("No existing creeping-grass layer.");
+        // SaveMesh updates existing native buffers in place: all scene references and
+        // terrain-fitted placements survive a mesh quality or viewing-distance change.
+        var brushes = RunnerBrushes();
+        var allowed = new HashSet<Mesh>(brushes.SelectMany(brush => brush.levels));
+        var groups = layer.GetComponentsInChildren<LODGroup>();
+        int patches = 0;
+        foreach (var group in groups)
+        {
+            var lods = group.GetLODs();
+            if (lods.Length != 2 || lods[0].renderers.Length != lods[1].renderers.Length ||
+                lods.SelectMany(l => l.renderers).Any(r => !allowed.Contains(r.GetComponent<MeshFilter>().sharedMesh)))
+                throw new InvalidDataException("Unexpected creeping-grass brush bindings.");
+            lods[0].screenRelativeTransitionHeight = RunnerNear;
+            lods[1].screenRelativeTransitionHeight = RunnerCull;
+            group.SetLODs(lods);
+            group.size = RunnerLodSize;
+            group.localReferencePoint = Vector3.up;
+            patches += lods[0].renderers.Length;
+        }
+        return $"{patches} co_bo_thap patches updated in {groups.Length} tiles.";
     }
 
     static Vector2[] TreePositions(Scene scene)
@@ -306,7 +356,7 @@ public static class BenSongGroundCover
         layer.SetParent(parent, false);
         try
         {
-            var brushes = new[] { MakeRunners(1, 10, .88f), MakeRunners(2, 14, 1.08f) };
+            var brushes = RunnerBrushes();
             var canopy = TreePositions(scene);
             if (canopy.Length == 0) throw new InvalidDataException("No trees for the forest floor.");
             var tiles = new Dictionary<Vector2Int, Tile>();
