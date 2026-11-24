@@ -54340,6 +54340,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.7647405
@@ -54889,6 +54893,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -117576,6 +117584,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 14290905}
     m_Modifications:
+    - target: {fileID: 1301687610545397347, guid: f305869c6586842459f6d16dd094589f, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 2005841514439628167, guid: f305869c6586842459f6d16dd094589f, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 3542579893997500097, guid: f305869c6586842459f6d16dd094589f, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 4990934099742483244, guid: f305869c6586842459f6d16dd094589f, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.48
@@ -117631,6 +117651,14 @@ PrefabInstance:
     - target: {fileID: 7665237220164529661, guid: f305869c6586842459f6d16dd094589f, type: 3}
       propertyPath: m_Name
       value: Oil_Lamp
+      objectReference: {fileID: 0}
+    - target: {fileID: 8045529538621501414, guid: f305869c6586842459f6d16dd094589f, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 8505422545023410865, guid: f305869c6586842459f6d16dd094589f, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -142405,9 +142433,17 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5409297919350367772, guid: 4d556ef3477952a4dbf2e0f76692731f, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 5988229857394088140, guid: 4d556ef3477952a4dbf2e0f76692731f, type: 3}
       propertyPath: m_Name
       value: Earthen_Jar
+      objectReference: {fileID: 0}
+    - target: {fileID: 7569493520604701612, guid: 4d556ef3477952a4dbf2e0f76692731f, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -151482,6 +151518,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -211918,6 +211958,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_chuoi_rung
       objectReference: {fileID: 0}
+    - target: {fileID: 7014160035310695243, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 8260133245945587487, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -262183,6 +262231,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -321839,6 +321891,34 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1391001376}
     m_Modifications:
+    - target: {fileID: 239741326799948488, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 1879669962905489238, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 1993088016483774125, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 2446643675078323110, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 2506278526006275236, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 3359398367190175631, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 3376876810262811535, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 4631343425576005438, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
       propertyPath: m_LocalPosition.x
       value: 4
@@ -321879,9 +321959,53 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5112739147385884083, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 6505711532188143706, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 7066155245318820350, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 7118966948630987543, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 7221478002755646155, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 7469214287996724897, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 8086020553227898730, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 8094029993714444904, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 8534825484009019447, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 8864001252890566675, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
       propertyPath: m_Name
       value: Nha_La_Tinh_Xao
+      objectReference: {fileID: 0}
+    - target: {fileID: 8885859558523055790, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 9042938127523663888, guid: 53836e3ccf703c748897d5dc34483557, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -339571,6 +339695,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -367435,6 +367563,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.1897523
@@ -368661,6 +368793,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -406254,6 +406390,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.8103252
@@ -410282,6 +410422,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -452762,6 +452906,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -503397,9 +503545,25 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3286582331854939578, guid: da9f102a81e2206468959612b0b6a9fb, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 4124109543937052226, guid: da9f102a81e2206468959612b0b6a9fb, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 6830858575982235530, guid: da9f102a81e2206468959612b0b6a9fb, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 7452191153637096297, guid: da9f102a81e2206468959612b0b6a9fb, type: 3}
       propertyPath: m_Name
       value: Woven_Basket
+      objectReference: {fileID: 0}
+    - target: {fileID: 7751001075185201866, guid: da9f102a81e2206468959612b0b6a9fb, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -506900,6 +507064,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -524235,6 +524403,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.6707713
@@ -537603,6 +537775,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.0224172
@@ -547860,6 +548036,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -564602,6 +564782,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -598841,6 +599025,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.0420092
@@ -607213,6 +607401,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.0917925
@@ -612663,6 +612855,14 @@ PrefabInstance:
     - target: {fileID: 4520058087645783677, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
       propertyPath: m_Name
       value: La_chuoi_rung
+      objectReference: {fileID: 0}
+    - target: {fileID: 7014160035310695243, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 8260133245945587487, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -627801,6 +628001,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: Tau_dua_kho
       objectReference: {fileID: 0}
+    - target: {fileID: 7091822621638386986, guid: a0da35eda7414ea44881037ba8510b68, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 7490745627735102083, guid: a0da35eda7414ea44881037ba8510b68, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -630162,6 +630370,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -638258,6 +638470,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -653911,6 +654127,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -678136,6 +678356,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: Tau_dua_kho
       objectReference: {fileID: 0}
+    - target: {fileID: 7091822621638386986, guid: a0da35eda7414ea44881037ba8510b68, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 7490745627735102083, guid: a0da35eda7414ea44881037ba8510b68, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -684742,6 +684970,14 @@ PrefabInstance:
     - target: {fileID: 6772954210450405508, guid: a0da35eda7414ea44881037ba8510b68, type: 3}
       propertyPath: m_Name
       value: Tau_dua_kho
+      objectReference: {fileID: 0}
+    - target: {fileID: 7091822621638386986, guid: a0da35eda7414ea44881037ba8510b68, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 7490745627735102083, guid: a0da35eda7414ea44881037ba8510b68, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -698239,6 +698475,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.1190249
@@ -699804,6 +700044,14 @@ PrefabInstance:
     - target: {fileID: 4520058087645783677, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
       propertyPath: m_Name
       value: La_chuoi_rung
+      objectReference: {fileID: 0}
+    - target: {fileID: 7014160035310695243, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 8260133245945587487, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -721603,9 +721851,17 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5409297919350367772, guid: 4d556ef3477952a4dbf2e0f76692731f, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 5988229857394088140, guid: 4d556ef3477952a4dbf2e0f76692731f, type: 3}
       propertyPath: m_Name
       value: Earthen_Jar
+      objectReference: {fileID: 0}
+    - target: {fileID: 7569493520604701612, guid: 4d556ef3477952a4dbf2e0f76692731f, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -740780,6 +741036,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.8640368
@@ -747233,7 +747493,7 @@ Light:
   m_CullingMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_RenderingLayerMask: 1
+  m_RenderingLayerMask: 64
   m_Lightmapping: 4
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 4.6, y: 1.3}
@@ -780029,6 +780289,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -814638,6 +814902,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.5747948
@@ -843416,6 +843684,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -892207,6 +892479,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.0139152
@@ -905881,6 +906157,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -923828,6 +924108,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.7540913
@@ -933747,6 +934031,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.6970256
@@ -942283,6 +942571,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: Low_Table
       objectReference: {fileID: 0}
+    - target: {fileID: 1737622363247030162, guid: 995c0467f8455ee4c8a162bf3374eb67, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 1866144233500911549, guid: 995c0467f8455ee4c8a162bf3374eb67, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 3138948808862848556, guid: 995c0467f8455ee4c8a162bf3374eb67, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.9
@@ -942334,6 +942630,10 @@ PrefabInstance:
     - target: {fileID: 3138948808862848556, guid: 995c0467f8455ee4c8a162bf3374eb67, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7685019351309998376, guid: 995c0467f8455ee4c8a162bf3374eb67, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -952615,6 +952915,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.7751943
@@ -956656,6 +956960,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -969368,6 +969676,14 @@ PrefabInstance:
     - target: {fileID: 4520058087645783677, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
       propertyPath: m_Name
       value: La_chuoi_rung
+      objectReference: {fileID: 0}
+    - target: {fileID: 7014160035310695243, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 8260133245945587487, guid: 5d9f03c24a3e46a45b15c05f8d27c4c7, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -1113415,6 +1113731,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: La_rung_muc
       objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.8754655
@@ -1129669,6 +1129989,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x
@@ -1187268,6 +1187592,10 @@ PrefabInstance:
     - target: {fileID: 228133728106309813, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_Name
       value: La_rung_muc
+      objectReference: {fileID: 0}
+    - target: {fileID: 1827826835782204236, guid: 525001649f6c61348a00d79698fe316b, type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 65
       objectReference: {fileID: 0}
     - target: {fileID: 9193979279160448090, guid: 525001649f6c61348a00d79698fe316b, type: 3}
       propertyPath: m_LocalScale.x

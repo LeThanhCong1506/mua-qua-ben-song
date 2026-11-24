@@ -12,6 +12,7 @@ public static class BenSongWeather
     const string SkyPath = "Assets/MuaQuaBenSong/Art/Lighting/Troi_truoc_con_mua.hdr";
     const string ProfilePath = "Assets/MuaQuaBenSong/Lighting/TruocConMua.asset";
     const string RigName = "Ánh sáng trước mưa";
+    const uint PorchLayer = 1u << 6;
 
     static T Component<T>(VolumeProfile profile) where T : VolumeComponent
     {
@@ -184,6 +185,7 @@ public static class BenSongWeather
         porchLight.range = 7.6f;
         porchLight.useColorTemperature = true;
         porchLight.colorTemperature = 5700f;
+        porchLight.renderingLayerMask = (int)PorchLayer;
         var porchData = bounceSource.GetComponent<HDAdditionalLightData>();
         porchData.shapeWidth = 4.6f;
         porchData.shapeHeight = 1.3f;
@@ -212,6 +214,16 @@ public static class BenSongWeather
         probe.influenceVolume.boxBlendDistancePositive = new Vector3(1.3f,.6f,1.4f);
         probe.influenceVolume.boxBlendDistanceNegative = new Vector3(1.3f,.6f,1.4f);
         probe.weight = .82f;
+        // The courtyard supplies this bounce. Only the receiving building and
+        // furnishings are lit by the proxy; the grass outside remains sky-lit.
+        var house = scene.GetRootGameObjects().Single(o => o.name == "Nhà lá và đồ dùng");
+        foreach (var surface in house.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if ((surface.renderingLayerMask & PorchLayer) != 0 || surface.bounds.SqrDistance(holder.position) > 50f) continue;
+            surface.renderingLayerMask |= PorchLayer;
+            EditorUtility.SetDirty(surface);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(surface);
+        }
         probe.customTexture = BenSongWaterSurface.CaptureEnvironment("Assets/MuaQuaBenSong/Art/Lighting/HienNha.exr", probe,
             System.Array.Empty<MeshRenderer>(), refresh);
         if (!probe.customTexture) throw new InvalidDataException("Missing porch reflection capture.");
