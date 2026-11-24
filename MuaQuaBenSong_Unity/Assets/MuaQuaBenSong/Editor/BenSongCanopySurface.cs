@@ -12,6 +12,7 @@ public static class BenSongCanopySurface
     const string Art = "Assets/MuaQuaBenSong/Art/Vegetation/";
     const string Surfaces = Art + "Canopy/";
     const string Prefabs = "Assets/MuaQuaBenSong/Prefabs/Vegetation/";
+    const string Sheaths = Surfaces + "Tripo_BasalSheaths.glb";
 
     static Texture2D Map(string file)
     {
@@ -92,14 +93,20 @@ public static class BenSongCanopySurface
         var source = imported.sharedMesh;
         string name = (leafSlot.HasValue ? "Banana_LOD" : "TripoBanana_LOD") + level;
         var path = Surfaces + name + ".asset";
-        var revision = leafSlot.HasValue ? "CanopyUV1_" : "TripoBasalSheaths2_";
+        var revision = leafSlot.HasValue ? "CanopyUV1_" : "TripoBasalSheaths3_" + AssetDatabase.GetAssetDependencyHash(Sheaths);
         var hash = revision + AssetDatabase.GetAssetDependencyHash(AssetDatabase.GetAssetPath(source));
         var saved = AssetDatabase.LoadAssetAtPath<Mesh>(path);
         if (saved && AssetDatabase.GetLabels(saved).Contains(hash)) return saved;
         var mesh = UnityEngine.Object.Instantiate(source);
         mesh.name = name;
         if (leafSlot.HasValue) MapBananaBlades(mesh, leafSlot.Value, level);
-        else BenSongBananaBase.Sculpt(mesh);
+        else
+        {
+            var folds = AssetDatabase.LoadAllAssetsAtPath(Sheaths).OfType<Mesh>()
+                .Single(m => m.name == "TripoSheath_LOD" + level);
+            BenSongBananaBase.Sculpt(mesh);
+            BenSongBananaBase.AppendSheaths(mesh, folds);
+        }
         if (saved)
         {
             EditorUtility.CopySerialized(mesh, saved);
@@ -114,6 +121,28 @@ public static class BenSongCanopySurface
         AssetDatabase.SetLabels(saved, new[] { hash });
         AssetDatabase.SaveAssetIfDirty(saved);
         return saved;
+    }
+
+    static Material DrySheathMaterial(Material hero)
+    {
+        const string path = Surfaces + "Tripo_DrySheath.mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (!mat)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<Material>(Art + "Wind/banana_clump/banana_stem.mat");
+            if (!source) throw new InvalidOperationException("Banana sheath scan is missing.");
+            mat = new Material(source) { name = "Tripo_DrySheath" };
+            mat.SetColor("baseColorFactor", new Color(.98f, .78f, .62f, 1f));
+            mat.SetFloat("roughnessFactor", .87f);
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        if (hero.HasProperty("_BenSongWind") && mat.GetVector("_BenSongWind") != hero.GetVector("_BenSongWind"))
+        {
+            mat.SetVector("_BenSongWind", hero.GetVector("_BenSongWind"));
+            EditorUtility.SetDirty(mat);
+            AssetDatabase.SaveAssetIfDirty(mat);
+        }
+        return mat;
     }
 
     static void Bind(string model, params Material[] surfaces)
@@ -141,6 +170,15 @@ public static class BenSongCanopySurface
                     }
                 }
                 bool slotsChanged = false;
+                if (model == "Chuoi_Tripo_LOD")
+                {
+                    var dry = DrySheathMaterial(materials[0]);
+                    if (materials.Length != 2 || materials[1] != dry)
+                    {
+                        materials = new[] { materials[0], dry };
+                        slotsChanged = true;
+                    }
+                }
                 for (int slot = 0; slot < materials.Length; slot++)
                 {
                     var replacement = Array.Find(surfaces, m => m.name == materials[slot].name);
@@ -178,6 +216,29 @@ internal static class BenSongBananaBase
         new(.018f, .002f, .034f), new(.042f, .057f, .035f), new(-.016f, .082f, .019f)
     };
     const float Rim = .16f;
+
+    public static void AppendSheaths(Mesh mesh, Mesh source)
+    {
+        var folds = UnityEngine.Object.Instantiate(source);
+        try
+        {
+            Sculpt(folds);
+            int offset = mesh.vertexCount;
+            var originalTriangles = mesh.GetTriangles(0);
+            var normals = mesh.normals.Concat(folds.normals).ToArray();
+            var tangents = mesh.tangents.Concat(folds.tangents).ToArray();
+            var uv = mesh.uv.Concat(folds.uv).ToArray();
+            mesh.vertices = mesh.vertices.Concat(folds.vertices).ToArray();
+            mesh.normals = normals;
+            mesh.tangents = tangents;
+            mesh.uv = uv;
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(originalTriangles, 0, false);
+            mesh.SetTriangles(folds.triangles.Select(i => i + offset).ToArray(), 1);
+            mesh.RecalculateBounds();
+        }
+        finally { UnityEngine.Object.DestroyImmediate(folds); }
+    }
 
     static Vector3 Corm(Vector3 p)
     {
