@@ -27,7 +27,7 @@ public static class BenSongVegetationMaterials
         var group = root.GetComponent<LODGroup>();
         if (!group || !File.Exists(Manifest)) return 0;
         var lods = group.GetLODs();
-        if (lods.Length != 2) return 0;
+        if (lods.Length < 2) return 0;
         var highRenderers = lods[0].renderers.Where(r=>r).ToArray();
         var lowRenderers = lods[1].renderers.Where(r=>r).ToArray();
         if (highRenderers.Length == 0 || lowRenderers.Length == 0) return 0;
@@ -79,7 +79,7 @@ public static class BenSongVegetationMaterials
             {
                 int updated = Apply(contents);
                 var lods = contents.GetComponent<LODGroup>()?.GetLODs();
-                if (lods == null || lods.Length != 2) continue;
+                if (lods == null || lods.Length < 2) continue;
                 var near = new HashSet<Material>(lods[0].renderers.SelectMany(r=>r.sharedMaterials));
                 shared += lods[1].renderers.SelectMany(r=>r.sharedMaterials).Count(m=>m && near.Contains(m));
                 if (updated==0) continue;

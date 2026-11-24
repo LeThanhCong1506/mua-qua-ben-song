@@ -95,10 +95,13 @@ public static class BenSongTreeCover
                 PrefabUtility.RecordPrefabInstancePropertyModifications(tree.transform);
                 var group = tree.GetComponent<LODGroup>();
                 var levels = group.GetLODs();
-                levels[0].screenRelativeTransitionHeight = .38f;
-                levels[1].screenRelativeTransitionHeight = species == 0 ? .035f : .023f;
-                group.SetLODs(levels);
-                PrefabUtility.RecordPrefabInstancePropertyModifications(group);
+                if (levels.Length == 2)
+                {
+                    levels[0].screenRelativeTransitionHeight = .38f;
+                    levels[1].screenRelativeTransitionHeight = species == 0 ? .035f : .023f;
+                    group.SetLODs(levels);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(group);
+                }
                 if (centerXZ.sqrMagnitude > 38f * 38f)
                     foreach (var renderer in levels[1].renderers)
                     {
