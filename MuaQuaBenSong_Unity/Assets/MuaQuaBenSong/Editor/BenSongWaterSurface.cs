@@ -14,6 +14,7 @@ public static class BenSongWaterSurface
     const string Art = "Assets/MuaQuaBenSong/Art/Landscape/Water/";
     const string ProbeName = "Phản chiếu hai bờ";
     const uint WaterLayer = 1u << 7;
+    enum WaterUV { Site, Puddle, OuterReach }
 
     static Texture2D Import(string filename, bool color, bool repeat)
     {
@@ -38,7 +39,7 @@ public static class BenSongWaterSurface
         return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
     }
 
-    static Material Surface(string name, Texture bed, Texture mask, Texture slopes, bool puddle, float strength, float wavelength)
+    static Material Surface(string name, Texture bed, Texture mask, Texture slopes, WaterUV mapping, float strength, float wavelength)
     {
         string path = Art + name + ".mat";
         var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -52,14 +53,32 @@ public static class BenSongWaterSurface
         material.SetTexture("_BaseColorMap", bed);
         material.SetTexture("_MaskMap", mask);
         material.SetTexture("_DetailMap", slopes);
-        material.SetFloat("_ReceivesSSR", 1);
+        // The colour map's alpha measures water depth. Blend the actual bed and
+        // submerged objects beneath the separately lit, reflective surface.
+        material.SetFloat("_BlendMode", 0);
+        material.SetFloat("_EnableBlendModePreserveSpecularLighting", 1);
+        material.SetFloat("_ReceivesSSRTransparent", 1);
+        material.SetFloat("_TransparentZWrite", 0);
+        HDMaterial.SetSurfaceType(material, true);
+        HDMaterial.SetRenderingPass(material, HDMaterial.RenderingPass.Default);
+        bool outer = mapping == WaterUV.OuterReach;
+        material.SetFloat("_UVBase", outer ? 1 : 0);
+        var uv0 = new Vector4(1, 0, 0, 0);
+        var uv1 = new Vector4(0, 1, 0, 0);
+        material.SetVector("_UVMappingMask", outer ? uv1 : uv0);
+        // Outer reaches retain metre-based UV1 beyond the central terrain atlas.
+        // Their GLB UV1 becomes (x / 3.4, 1 - z / 3.4) after import.
+        material.SetTextureScale("_BaseColorMap", outer ? new Vector2(3.4f / 229f, 3.4f / 126f) : Vector2.one);
+        material.SetTextureOffset("_BaseColorMap", outer ? new Vector2(114f / 229f, (65f - 3.4f) / 126f) : Vector2.zero);
+        if (outer) material.SetFloat("_Smoothness", .90f);
         material.SetFloat("_SpecularOcclusionMode", 1);
         material.SetFloat("_DetailAlbedoScale", 0);
         material.SetFloat("_DetailSmoothnessScale", 0);
         material.SetFloat("_DetailNormalScale", strength);
         material.SetFloat("_LinkDetailsWithBase", 0);
+        bool puddle = mapping == WaterUV.Puddle;
         material.SetFloat("_UVDetail", puddle ? 0 : 1);
-        material.SetVector("_UVDetailsMappingMask", puddle ? new Vector4(1,0,0,0) : new Vector4(0,1,0,0));
+        material.SetVector("_UVDetailsMappingMask", puddle ? uv0 : uv1);
         // Main river/fields use metric UV1. Puddles only have a georeferenced UV0.
         var metres = puddle ? new Vector2(59,52) : new Vector2(3.4f,3.4f);
         material.SetTextureScale("_DetailMap", metres / wavelength);
@@ -154,27 +173,37 @@ public static class BenSongWaterSurface
                         r.name.StartsWith("Rainwater_in_path_", StringComparison.Ordinal) ||
                         r.name.StartsWith("Flooded_rice_fields", StringComparison.Ordinal)).ToArray();
         if (waters.Length == 0) throw new InvalidDataException("No water surfaces in the riverside.");
-        var bed = Import("WaterBed.jpg", true, false);
+        var bed = Import("WaterBed.png", true, false);
+        var outerBed = Import("WaterBedOuter.png", true, false);
         var mask = Import("WaterMask.png", false, false);
         var slopes = Import("RippleStill.png", false, true);
-        var river = Surface("NuocSong", bed, mask, slopes, false, 1.4f, 6.8f);
-        var paddy = Surface("NuocRuong", bed, mask, slopes, false, .75f, 5.4f);
-        var puddle = Surface("VungNuoc", bed, mask, slopes, true, .45f, 4.8f);
+        var river = Surface("NuocSong", bed, mask, slopes, WaterUV.Site, 1.4f, 6.8f);
+        var outerRiver = Surface("NuocSongXa", outerBed, null, slopes, WaterUV.OuterReach, 1.4f, 6.8f);
+        var paddy = Surface("NuocRuong", bed, mask, slopes, WaterUV.Site, .75f, 5.4f);
+        var puddle = Surface("VungNuoc", bed, mask, slopes, WaterUV.Puddle, .45f, 4.8f);
         foreach (var renderer in waters)
         {
             renderer.sharedMaterial = renderer.name.StartsWith("Rainwater", StringComparison.Ordinal) ? puddle :
-                renderer.name.StartsWith("Flooded", StringComparison.Ordinal) ? paddy : river;
+                renderer.name.StartsWith("Flooded", StringComparison.Ordinal) ? paddy :
+                renderer.name.StartsWith("Water_meander_", StringComparison.Ordinal) ? outerRiver : river;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = true;
             renderer.renderingLayerMask |= WaterLayer;
             PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
         }
         BankReflection(scene, waters);
+        var camera = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<HDAdditionalCameraData>(true))
+            .Single(data => data.CompareTag("MainCamera"));
+        camera.customRenderingSettings = true;
+        camera.renderingPathCustomFrameSettings.SetEnabled(FrameSettingsField.TransparentSSR, true);
+        camera.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)FrameSettingsField.TransparentSSR] = true;
+        EditorUtility.SetDirty(camera);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(camera);
         var motion = landscape.GetComponent<BenSongWaterMotion>();
         if (!motion) motion = landscape.AddComponent<BenSongWaterMotion>();
         motion.rippleShader = AssetDatabase.LoadAssetAtPath<Shader>(Art+"RiverRipple.shader");
         motion.currents = Import("RippleCurrents.png", false, true);
-        motion.surfaces = new[] { river, paddy, puddle };
+        motion.surfaces = new[] { river, paddy, puddle, outerRiver };
         EditorUtility.SetDirty(motion);
         PrefabUtility.RecordPrefabInstancePropertyModifications(motion);
     }

@@ -264183,6 +264183,7 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 0d094ed4752c9c44899ae52f1333f4bc, type: 2}
   - {fileID: 2100000, guid: c75960f111c610c45aaf1c0f1ea91deb, type: 2}
   - {fileID: 2100000, guid: 689bc5df9cf18f24c9d239822ff28eb3, type: 2}
+  - {fileID: 2100000, guid: 67cb848fc1790c64daf3bc7c501dd369, type: 2}
   currentSpeed: 1
 --- !u!1001 &654955759
 PrefabInstance:
@@ -273497,7 +273498,7 @@ MonoBehaviour:
   xrRendering: 1
   fullscreenPassthrough: 0
   allowDynamicResolution: 0
-  customRenderingSettings: 0
+  customRenderingSettings: 1
   invertFaceCulling: 0
   probeLayerMask:
     serializedVersion: 2
@@ -273541,7 +273542,7 @@ MonoBehaviour:
   renderingPathCustomFrameSettingsOverrideMask:
     mask:
       data1: 0
-      data2: 0
+      data2: 1073741824
   defaultFrameSettings: 0
   m_Version: 9
   m_ObsoleteRenderingPath: 0
@@ -648115,7 +648116,7 @@ PrefabInstance:
     - target: {fileID: 2856061276923004126, guid: 214751cc03374c64bbc1a562c03f5d4a, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 0d094ed4752c9c44899ae52f1333f4bc, type: 2}
+      objectReference: {fileID: 2100000, guid: 67cb848fc1790c64daf3bc7c501dd369, type: 2}
     - target: {fileID: 3160540706889668737, guid: 214751cc03374c64bbc1a562c03f5d4a, type: 3}
       propertyPath: m_CastShadows
       value: 0
@@ -648127,7 +648128,7 @@ PrefabInstance:
     - target: {fileID: 3160540706889668737, guid: 214751cc03374c64bbc1a562c03f5d4a, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 0d094ed4752c9c44899ae52f1333f4bc, type: 2}
+      objectReference: {fileID: 2100000, guid: 67cb848fc1790c64daf3bc7c501dd369, type: 2}
     - target: {fileID: 3290205005341627127, guid: 214751cc03374c64bbc1a562c03f5d4a, type: 3}
       propertyPath: m_CastShadows
       value: 0
@@ -648187,7 +648188,7 @@ PrefabInstance:
     - target: {fileID: 6900552412380926975, guid: 214751cc03374c64bbc1a562c03f5d4a, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 0d094ed4752c9c44899ae52f1333f4bc, type: 2}
+      objectReference: {fileID: 2100000, guid: 67cb848fc1790c64daf3bc7c501dd369, type: 2}
     - target: {fileID: 7168456716912213046, guid: 214751cc03374c64bbc1a562c03f5d4a, type: 3}
       propertyPath: m_CastShadows
       value: 0

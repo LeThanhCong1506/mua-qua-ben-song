@@ -37,18 +37,65 @@ def receiver_visibility():
     return Image.fromarray(sky_visibility(points, n, hard, soft, 20))
 
 
-def write_bed(x, z, depth, visibility):
-    n = x.shape[0]
-    bottom = np.asarray(Image.open(OUT.parent / "Dat_Albedo.jpg").convert("RGB")
-                        .resize((n,n), Image.Resampling.LANCZOS), dtype="f4")
-    # Use the same wet bed in the last centimetres along the margin and the puddles.
-    # In deeper water, suspended sediment obscures it and the river reflects the sky.
+def terrain_height(x, z):
+    """Sample the same two triangles per cell as the exported terrain mesh."""
+    landscape = GLB(OUT.parent / "BoSong.glb")
+    bed = np.full(x.shape, np.nan)
+    for mesh in landscape.doc["meshes"]:
+        if not mesh["name"].startswith(("Terrain_continu", "Floodplain_")):
+            continue
+        positions = landscape.data(mesh["primitives"][0]["attributes"]["POSITION"])
+        xs, zs = np.unique(positions[:, 0]), np.unique(positions[:, 2])
+        inside = (x >= xs[0]) & (x <= xs[-1]) & (z >= zs[0]) & (z <= zs[-1])
+        if not inside.any():
+            continue
+        heights = positions[:, 1].reshape(zs.size, xs.size)
+        xx, zz = x[inside], z[inside]
+        i = np.clip(np.searchsorted(xs, xx) - 1, 0, xs.size - 2)
+        j = np.clip(np.searchsorted(zs, zz) - 1, 0, zs.size - 2)
+        u, v = (xx-xs[i]) / (xs[i+1]-xs[i]), (zz-zs[j]) / (zs[j+1]-zs[j])
+        a, b, c, d = heights[j,i], heights[j,i+1], heights[j+1,i+1], heights[j+1,i]
+        bed[inside] = a + u*(b-a) + v*(d-a) + np.maximum(u+v-1, 0)*(a-b+c-d)
+    if not np.all(np.isfinite(bed)):
+        raise ValueError("Water opacity atlas extends outside the terrain")
+    return bed
+
+
+def water_color(x, z, depth, bottom, visibility):
     transmission = np.exp(-depth * 4.2)[..., None]
     bed = bottom * np.array([.83, .84, .78]) + np.array([6., 7., 6.])
     silt = (np.sin(.32*x + .25*z + .53*np.sin(.25*z)) + .7*np.cos(.2*x-.54*z))
     body = np.array([57., 63., 52.]) + silt[..., None] * np.array([1.9, 1.4, 1.1])
-    color = (bed * transmission + body * (1-transmission)) * (.69 + .31*visibility[...,None])
-    Image.fromarray(np.uint8(np.clip(color, 0, 255))).save(OUT / "WaterBed.jpg", quality=94)
+    return (bed * transmission + body * (1-transmission)) * (.69 + .31*visibility[...,None])
+
+
+def save_depth_color(filename, color, depth):
+    # Linear blend opacity: most light reaches the first few centimetres of
+    # wet earth, while suspended sediment obscures the deeper river channel.
+    opacity = .95 - .75 * np.exp(-2.75 * depth)
+    rgba = np.empty((*depth.shape, 4), dtype=np.uint8)
+    rgba[..., :3] = np.clip(color, 0, 255)
+    rgba[..., 3] = np.rint(opacity * 255)
+    Image.fromarray(rgba).save(OUT / filename)
+
+
+def write_bed(x, z, depth, visibility):
+    n = x.shape[0]
+    bottom = np.asarray(Image.open(OUT.parent / "Dat_Albedo.jpg").convert("RGB")
+                        .resize((n,n), Image.Resampling.LANCZOS), dtype="f4")
+    color = water_color(x, z, depth, bottom, visibility)
+    real_depth = np.maximum(water_level(x, z) - terrain_height(x, z), 0)
+    save_depth_color("WaterBed.png", color, real_depth)
+
+    # Distant bends have clamped UV0. Their independent metric UV1 spans
+    # the full terrain bounds and retains depth changes along both banks.
+    outer_x, outer_z = np.meshgrid(-114 + (np.arange(1024) + .5) * (229 / 1024),
+                                   -61 + (np.arange(512) + .5) * (126 / 512))
+    outer_depth = np.maximum(-terrain_height(outer_x, outer_z), 0)
+    ix = np.clip(np.floor((outer_x-X0) * n / (X1-X0)).astype(int), 0, n-1)
+    iz = np.clip(np.floor((outer_z-Z0) * n / (Z1-Z0)).astype(int), 0, n-1)
+    outer_color = water_color(outer_x, outer_z, outer_depth, bottom[iz,ix], visibility[iz,ix])
+    save_depth_color("WaterBedOuter.png", outer_color, outer_depth)
 
 
 def site_maps():
