@@ -12,7 +12,6 @@ public static class BenSongWeather
     const string SkyPath = "Assets/MuaQuaBenSong/Art/Lighting/Troi_truoc_con_mua.hdr";
     const string ProfilePath = "Assets/MuaQuaBenSong/Lighting/TruocConMua.asset";
     const string RigName = "Ánh sáng trước mưa";
-    const uint PorchLayer = 1u << 6;
 
     static T Component<T>(VolumeProfile profile) where T : VolumeComponent
     {
@@ -43,26 +42,35 @@ public static class BenSongWeather
             profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(ProfilePath);
         }
 
+        var environment = Component<VisualEnvironment>(profile);
+        // Open-shade surfaces should receive the same storm panorama shown by the camera.
+        environment.skyAmbientMode.Override(SkyAmbientMode.Dynamic);
         var sky = Component<HDRISky>(profile);
         sky.hdriSky.Override(clouds);
+        sky.updateMode.Override(EnvironmentUpdateMode.OnChanged);
         sky.skyIntensityMode.Override(SkyIntensityMode.Multiplier);
-        sky.multiplier.Override(405f);
+        sky.multiplier.Override(36f);
         sky.rotation.Override(38f);
 
-        // A little humidity separates the far bank while retaining the cloud structure.
+        // Height fog distinguishes the opposite bank from nearby leaves using
+        // the existing analytic pass. The clear air overhead retains the cloud ceiling.
         var fog = Component<Fog>(profile);
         fog.enabled.Override(true);
         fog.enableVolumetricFog.Override(false);
         fog.colorMode.Override(FogColorMode.SkyColor);
-        fog.baseHeight.Override(-2f);
-        fog.maximumHeight.Override(16f);
-        fog.meanFreePath.Override(210f);
-        fog.maxFogDistance.Override(145f);
+        fog.tint.Override(new Color(.72f,.86f,1f));
+        fog.baseHeight.Override(1f);
+        fog.maximumHeight.Override(21f);
+        fog.meanFreePath.Override(61f);
+        fog.mipFogNear.Override(12f);
+        fog.mipFogFar.Override(95f);
+        fog.maxFogDistance.Override(160f);
         var exposure = Component<Exposure>(profile);
-        exposure.fixedExposure.Override(10.25f);
+        exposure.mode.Override(ExposureMode.Fixed);
+        exposure.fixedExposure.Override(6.75f);
         var grade = Component<ColorAdjustments>(profile);
-        grade.saturation.Override(-7f);
-        grade.colorFilter.Override(new Color(.95f,.975f,1f));
+        grade.saturation.Override(-14f);
+        grade.colorFilter.Override(new Color(.90f,.96f,1f));
         // The path, porch and opposite bank share the three shadow cascades.
         var shadows = Component<HDShadowSettings>(profile);
         shadows.maxShadowDistance.Override(68f);
@@ -83,12 +91,12 @@ public static class BenSongWeather
         foreach (var field in new[]{"m_MaxRaySteps","m_HalfResolutionDenoiserSS","m_SecondDenoiserPassSS"})
             bounceSettings.FindProperty(field).FindPropertyRelative("m_OverrideState").boolValue = true;
         bounceSettings.ApplyModifiedPropertiesWithoutUndo();
-        bounce.maxRaySteps = 16;
+        bounce.maxRaySteps = 12;
         bounce.halfResolutionDenoiserSS = true;
         bounce.secondDenoiserPassSS = false;
         bounce.depthBufferThickness.Override(.10f);
         var indirect = Component<IndirectLightingController>(profile);
-        indirect.indirectDiffuseLightingMultiplier.Override(1.20f);
+        indirect.indirectDiffuseLightingMultiplier.Override(1.15f);
         var occlusion = Component<ScreenSpaceAmbientOcclusion>(profile);
         occlusion.quality.Override((int)ScalableSettingLevelParameter.Level.Low);
         occlusion.intensity.Override(.54f);
@@ -118,7 +126,7 @@ public static class BenSongWeather
         serializedReflection.ApplyModifiedPropertiesWithoutUndo();
         var blur = Component<MotionBlur>(profile);
         blur.intensity.Override(0f);
-        foreach (var component in new VolumeComponent[]{sky,fog,exposure,grade,shadows,bounce,indirect,occlusion,contact,reflection,blur})
+        foreach (var component in new VolumeComponent[]{environment,sky,fog,exposure,grade,shadows,bounce,indirect,occlusion,contact,reflection,blur})
             EditorUtility.SetDirty(component);
         EditorUtility.SetDirty(profile);
         AssetDatabase.SaveAssetIfDirty(profile);
@@ -140,57 +148,29 @@ public static class BenSongWeather
             camera.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)feature] = true;
         }
         EditorUtility.SetDirty(camera);
-        foreach (var light in rig.GetComponentsInChildren<Light>())
+        // Migrate the two artificial sources on older riverside scenes. The cast
+        // preview uses its own studio rig and never enters this method.
+        foreach (string name in new[] { "Ánh sân hắt dưới mái lá", "Ánh trời hắt vào hiên" })
         {
-            if (light.type != LightType.Directional) continue;
-            var hd = light.GetComponent<HDAdditionalLightData>();
-            // A single broad highlight catches damp soil and leaf ridges under the clouds.
-            hd.affectSpecular = light.shadows != LightShadows.None;
-            light.useColorTemperature = true;
-            if (light.shadows != LightShadows.None)
-            {
-                light.name = "Ánh ngày qua tầng mây";
-                light.transform.rotation = Quaternion.LookRotation(new Vector3(-.54f,-.66f,-.53f));
-                light.intensity = 3720f;
-                light.colorTemperature = 6400f;
-                hd.angularDiameter = 10f;
-                hd.shadowDimmer = .84f;
-                hd.useContactShadow.useOverride = true;
-                hd.useContactShadow.@override = true;
-                BenSongScenes.ConfigureSun(hd, 2);
-            }
-            else
-            {
-                light.intensity = 820f;
-                light.colorTemperature = 8250f;
-            }
+            var oldFill = rig.transform.Find(name);
+            if (oldFill) Object.DestroyImmediate(oldFill.gameObject);
         }
-        // Broad, diffuse return from the damp courtyard reaches the porch beams
-        // even when the camera faces away from the ground used by screen-space GI.
-        const string porchFillName = "Ánh sân hắt dưới mái lá";
-        var bounceSource = rig.transform.Find(porchFillName);
-        if (!bounceSource)
-        {
-            bounceSource = new GameObject(porchFillName,typeof(Light),typeof(HDAdditionalLightData)).transform;
-            bounceSource.SetParent(rig.transform,false);
-        }
-        bounceSource.SetPositionAndRotation(new Vector3(3.55f,1.37f,1.30f),
-            Quaternion.LookRotation(new Vector3(.12f,.47f,-1f)));
-        var porchLight = bounceSource.GetComponent<Light>();
-        porchLight.type = LightType.Rectangle;
-        porchLight.lightmapBakeType = LightmapBakeType.Realtime;
-        porchLight.shadows = LightShadows.None;
-        porchLight.lightUnit = LightUnit.Lumen;
-        porchLight.intensity = 4600f;
-        porchLight.range = 7.6f;
-        porchLight.useColorTemperature = true;
-        porchLight.colorTemperature = 5700f;
-        porchLight.renderingLayerMask = (int)PorchLayer;
-        var porchData = bounceSource.GetComponent<HDAdditionalLightData>();
-        porchData.shapeWidth = 4.6f;
-        porchData.shapeHeight = 1.3f;
-        porchData.affectSpecular = false;
-        porchData.affectsVolumetric = false;
+
+        // From the path the break in the clouds is above the far side of the
+        // roof. The broad key grazes foliage and wet ground; the HDR sky fills the eaves.
+        var light = rig.GetComponentsInChildren<Light>().Single(l => l.type == LightType.Directional && l.shadows != LightShadows.None);
+        light.name = "Ánh ngày qua tầng mây";
+        light.transform.rotation = Quaternion.LookRotation(new Vector3(-.80f,-.53f,.33f));
+        light.useColorTemperature = true;
+        light.intensity = 245f;
+        light.colorTemperature = 9500f;
+        var hd = light.GetComponent<HDAdditionalLightData>();
+        hd.affectSpecular = true;
+        hd.angularDiameter = 10f;
+        hd.shadowDimmer = .89f;
+        hd.useContactShadow.useOverride = true;
+        hd.useContactShadow.@override = true;
+        BenSongScenes.ConfigureSun(hd, 2);
     }
 
     public static void CapturePorch(Scene scene, bool refresh = false)
@@ -214,16 +194,6 @@ public static class BenSongWeather
         probe.influenceVolume.boxBlendDistancePositive = new Vector3(1.3f,.6f,1.4f);
         probe.influenceVolume.boxBlendDistanceNegative = new Vector3(1.3f,.6f,1.4f);
         probe.weight = .82f;
-        // The courtyard supplies this bounce. Only the receiving building and
-        // furnishings are lit by the proxy; the grass outside remains sky-lit.
-        var house = scene.GetRootGameObjects().Single(o => o.name == "Nhà lá và đồ dùng");
-        foreach (var surface in house.GetComponentsInChildren<MeshRenderer>(true))
-        {
-            if ((surface.renderingLayerMask & PorchLayer) != 0 || surface.bounds.SqrDistance(holder.position) > 50f) continue;
-            surface.renderingLayerMask |= PorchLayer;
-            EditorUtility.SetDirty(surface);
-            PrefabUtility.RecordPrefabInstancePropertyModifications(surface);
-        }
         probe.customTexture = BenSongWaterSurface.CaptureEnvironment("Assets/MuaQuaBenSong/Art/Lighting/HienNha.exr", probe,
             System.Array.Empty<MeshRenderer>(), refresh);
         if (!probe.customTexture) throw new InvalidDataException("Missing porch reflection capture.");
@@ -235,11 +205,13 @@ public static class BenSongWeather
         var scene = SceneManager.GetActiveScene();
         if (scene.path != BenSongScenes.Riverside || EditorApplication.isPlaying)
             throw new System.InvalidOperationException("Open the riverside scene in Edit Mode.");
+        BenSongLampEffects.Apply(scene);
         Apply(scene);
+        (RenderPipelineManager.currentPipeline as HDRenderPipeline)?.RequestSkyEnvironmentUpdate();
+        BenSongWaterSurface.Apply(scene, refreshBankReflection: true);
         CapturePorch(scene, true);
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene)) throw new IOException(scene.path);
-        (RenderPipelineManager.currentPipeline as HDRenderPipeline)?.RequestSkyEnvironmentUpdate();
         SceneView.RepaintAll();
     }
 }

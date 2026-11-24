@@ -195,7 +195,7 @@ public static class BenSongScenes
         if (high >= 0) QualitySettings.SetQualityLevel(high,true);
     }
 
-    static Camera SetupLight(VolumeProfile profile)
+    static Camera SetupLight(VolumeProfile profile, bool studioFill = false)
     {
         var rig = GroupObject("Ánh sáng sau mưa").transform;
         var volume = GroupObject("Bầu trời và phơi sáng",rig).AddComponent<Volume>();
@@ -212,15 +212,18 @@ public static class BenSongScenes
         sun.shadows = LightShadows.Soft;
         sun.shadowBias = .035f;
         RenderSettings.sun = sun;
-        var fill = GroupObject("Ánh trời hắt vào hiên",rig).AddComponent<Light>();
-        fill.type = LightType.Directional;
-        fill.transform.rotation = Quaternion.LookRotation(new Vector3(.55f,-.76f,-.67f));
-        fill.gameObject.AddComponent<HDAdditionalLightData>().affectSpecular = false;
-        fill.lightUnit = LightUnit.Lux;
-        fill.intensity = 4900f;
-        fill.useColorTemperature = true;
-        fill.colorTemperature = 7100;
-        fill.shadows = LightShadows.None;
+        if (studioFill)
+        {
+            var fill = GroupObject("Ánh trời hắt vào hiên",rig).AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.transform.rotation = Quaternion.LookRotation(new Vector3(.55f,-.76f,-.67f));
+            fill.gameObject.AddComponent<HDAdditionalLightData>().affectSpecular = false;
+            fill.lightUnit = LightUnit.Lux;
+            fill.intensity = 4900f;
+            fill.useColorTemperature = true;
+            fill.colorTemperature = 7100;
+            fill.shadows = LightShadows.None;
+        }
         var camera = GroupObject("Main Camera").AddComponent<Camera>();
         camera.tag = "MainCamera";
         camera.nearClipPlane = .05f;
@@ -236,11 +239,7 @@ public static class BenSongScenes
         light.transform.position = position;
         light.type = LightType.Point;
         light.gameObject.AddComponent<HDAdditionalLightData>();
-        light.lightUnit = LightUnit.Lumen;
-        light.intensity = lumen;
-        light.range = 4;
-        light.useColorTemperature = true;
-        light.colorTemperature = 2100;
+        BenSongLampEffects.ConfigureLight(light, lumen);
         light.gameObject.AddComponent<BenSongLampFlicker>();
     }
 
@@ -275,8 +274,8 @@ public static class BenSongScenes
                 PrefabUtility.RecordPrefabInstancePropertyModifications(instance);
             }
         }
-        OilLight("Đèn dưới hiên",new Vector3(2.55f,2.291f,-.82f),180,house);
-        OilLight("Đèn đầu bến",new Vector3(-2.91f,1.227f,9.91f),110,water);
+        OilLight("Đèn dưới hiên",new Vector3(2.55f,2.291f,-.82f),BenSongLampEffects.PorchLumens,house);
+        OilLight("Đèn đầu bến",new Vector3(-2.91f,1.227f,9.91f),BenSongLampEffects.JettyLumens,water);
         var views = GroupObject("Góc nhìn").transform;
         var navigation = camera.gameObject.AddComponent<XemBenSong>();
         navigation.viewpoints = layout.cameras.Select(v => {
@@ -341,7 +340,7 @@ public static class BenSongScenes
     static void SaveCast(VolumeProfile profile)
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        var camera = SetupLight(profile);
+        var camera = SetupLight(profile, studioFill: true);
         var actors = GroupObject("Nhân vật").transform;
         var names = new[]{"civil_female","civil_male","teammate"};
         for(int i=0;i<names.Length;i++)

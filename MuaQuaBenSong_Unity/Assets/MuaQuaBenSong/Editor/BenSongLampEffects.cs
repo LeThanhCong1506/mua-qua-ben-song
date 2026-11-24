@@ -10,6 +10,18 @@ public static class BenSongLampEffects
     const string Art = "Assets/MuaQuaBenSong/Art/Props/";
     const string LampPrefab = "Assets/MuaQuaBenSong/Prefabs/Props/Oil_Lamp.prefab";
     const string VolumeName = "Oil wick flame";
+    internal const float PorchLumens = 260f, JettyLumens = 145f;
+
+    internal static void ConfigureLight(Light light, float lumens)
+    {
+        light.lightUnit = LightUnit.Lumen;
+        // The inspector shows lumens. Unity stores a point light's intensity in candela.
+        light.intensity = LightUnitUtils.ConvertIntensity(light, lumens, LightUnit.Lumen, LightUnit.Candela);
+        // End the warm pool where the unattenuated lamp would contribute about two lux.
+        light.range = Mathf.Sqrt(light.intensity / 2f);
+        light.useColorTemperature = true;
+        light.colorTemperature = 2100f;
+    }
 
     static Material WickMaterial()
     {
@@ -80,8 +92,13 @@ public static class BenSongLampEffects
         finally { PrefabUtility.UnloadPrefabContents(contents); }
 
         foreach (var light in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Light>(true)))
-            if (light.type == LightType.Point && (light.name == "Đèn dưới hiên" || light.name == "Đèn đầu bến")
-                && !light.TryGetComponent<BenSongLampFlicker>(out _))
+        {
+            if (light.type != LightType.Point || (light.name != "Đèn dưới hiên" && light.name != "Đèn đầu bến"))
+                continue;
+            ConfigureLight(light, light.name == "Đèn dưới hiên" ? PorchLumens : JettyLumens);
+            if (!light.TryGetComponent<BenSongLampFlicker>(out _))
                 light.gameObject.AddComponent<BenSongLampFlicker>();
+            EditorUtility.SetDirty(light);
+        }
     }
 }
