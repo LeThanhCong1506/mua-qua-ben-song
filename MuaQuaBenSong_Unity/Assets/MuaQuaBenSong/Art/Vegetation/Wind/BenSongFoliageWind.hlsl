@@ -19,8 +19,10 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds, ou
         // A tree's trunk and fronds share the same pivot and gust, including across LODs.
         float2 windDirection = normalize(float2(.91, .415));
         float phase = dot(pivotWS.xz, windDirection) * .26;
-        float tipTravel = Profile.y * sin(.82 * t - phase)
-                        + Profile.z * sin(.48 * t - .54 * phase + 1.3);
+        float slowGust = sin(.48 * t - .54 * phase + 1.3);
+        float tipTravel = Profile.y * sin(.82 * t - phase) + Profile.z * slowGust;
+        // Lean farther as a gust builds, then ease back on the same slow beat.
+        tipTravel *= 1.24 + .10 * slowGust;
         float rootWeight = smoothstep(.04, .24, Position.y / Profile.x);
         float angle = rootWeight * tipTravel / Profile.x;
         float sine, cosine;
