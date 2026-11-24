@@ -303,6 +303,8 @@ public static class BenSongScenes
     {
         BenSongGroundSurface.Apply(scene);
         BenSongCanopySurface.Apply(scene);
+        BenSongWind.Apply(scene);
+        BenSongWaterSurface.Apply(scene);
     }
 
     public static void UpdateRiversideSurfaces()
@@ -310,9 +312,9 @@ public static class BenSongScenes
         var scene = SceneManager.GetActiveScene();
         if (scene.path != Riverside || EditorApplication.isPlaying)
             throw new InvalidOperationException("Open the riverside scene in Edit Mode.");
+        BenSongWeather.Apply(scene);
         BenSongGroundCover.RefreshGrass(scene);
         ApplyRiversideSurfaces(scene);
-        BenSongWeather.Apply(scene);
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene)) throw new IOException(Riverside);
         SceneView.RepaintAll();
