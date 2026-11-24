@@ -139,10 +139,11 @@ def world_maps():
     mask[..., 1] = 255 * (.18 + .82 * visibility) * np.sqrt(contact_ao)
     mask[..., 2] = 255 * np.clip(.94 - .44*wet + .08*grass, 0, 1)
     mask[..., 3] = 255 * np.clip((1 - rough) * .81 + .12 * wet * road, .11, .67)
-    Image.fromarray(color).save(ART / "Dat_Albedo.jpg", quality=93, subsampling=0)
     Image.fromarray(mask).save(ART / "Dat_Mask.png")
+    return Image.fromarray(color)
 
 
 if __name__ == "__main__":
     packed_detail()
-    world_maps()
+    from build_floodplain_surface import bake
+    bake()
