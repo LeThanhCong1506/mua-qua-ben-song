@@ -100,6 +100,17 @@ def texture(name):
     if name=="banana_stem":
         brown=np.clip((.15-sheaths)/.13,0,1)*np.clip(noise+1,0,1)
         rgb+=brown[:,:,None]*[14,-27,-12]
+    if name=="bamboo_stem":
+        # One atlas couples living culm green with old sheath fibres and the
+        # wet rhizome epidermis. The crown and the foot share one material slot.
+        fibre=Image.open(REF/"Thot_nan_tre.png").convert("RGB")
+        straw=np.asarray(fibre.resize((384,h),Image.Resampling.LANCZOS),dtype=float)
+        faded=straw*.69+[46.,42.,37.]
+        stripe=.44+.30*np.sin(np.arange(384)*.038)[None,:,None]
+        straw=straw*(1-stripe)+faded*stripe
+        rhizome=np.asarray(fibre.resize((128,h),Image.Resampling.LANCZOS),dtype=float)
+        rhizome=rhizome*np.array([.60,.59,.54])+[10,9,7]
+        rgb=np.concatenate((rgb,straw,rhizome),axis=1)
     return Image.fromarray(np.uint8(np.clip(rgb,0,255)),"RGB"),.5
 
 
@@ -109,6 +120,11 @@ class Plant:
         self.data=defaultdict(lambda: [[],[],[],[]])
 
     def surface(self, mat, positions, uvs, triangles, tint):
+        bamboo_regions={"bamboo_stem":(.004,.492),"bamboo_sheath":(.504,.367),"bamboo_rhizome":(.880,.115)}
+        if mat in bamboo_regions:
+            start,span=bamboo_regions[mat]
+            mat="bamboo_stem"
+            uvs=[(start+span*u,v) for u,v in uvs]
         if mat in ("grain_husk","narrow_blade"):
             start,span=(.77,.21) if mat=="grain_husk" else (.005,.72)
             mat="narrow_blade"
@@ -387,7 +403,11 @@ def banana_foot(plant, start, stem, height, radius, plant_index, tint):
         top = radius*rng.uniform(2.7,4.4)
         span = rng.uniform(.51,.79)
         reach = radius*(.18 + outside*rng.uniform(.58,1.20))
-        u0 = rng.uniform(.04,.64)
+        # The left edge of the scan is a split, weathered outer sheath. Keep an
+        # occasional green fold at the foot where a living layer is emerging.
+        old_sheath = (i + plant_index) % 5 != 1
+        u0 = rng.uniform(.006,.028) if old_sheath else rng.uniform(.32,.56)
+        uv_width = .065 if old_sheath else .24
         verts,uv,faces = [],[],[]
         for row,t in enumerate(np.linspace(0,1,9)):
             for col,s in enumerate(np.linspace(-1,1,7)):
@@ -398,7 +418,7 @@ def banana_foot(plant, start, stem, height, radius, plant_index, tint):
                 lift = radius*(.07+.08*abs(s)**3 + .06*math.sin(math.pi*t)) + reach*t*t
                 lift -= radius*.12*(1-t)**5
                 verts.append(point(y,angle,lift))
-                uv.append((u0 + (s+1)*.16, .15 + .69*t))
+                uv.append((u0 + (s+1)*.5*uv_width, .12 + .76*t))
                 k=row*7+col
                 if row and col: faces.extend([(k-8,k-7,k),(k-8,k,k-1)])
         shade = rng.uniform(.82,.99)
@@ -484,71 +504,71 @@ def palm_leaflet(plant, root, side, tangent, length, width, sag, roll, mat, tint
     plant.surface(mat,vertices,uv,triangles,tint)
 
 
-def root_cord(plant, material, path, radii, tint, sides, uv_origin, tile_size):
-    """Metric UVs keep the stem photography at bark scale on the smaller roots."""
-    path=np.asarray(path)
-    distance=np.r_[0.,np.cumsum(np.linalg.norm(np.diff(path,axis=0),axis=1))]
-    before=len(plant.data[material][1])
-    plant.tube(material,path,radii,tint,sides)
-    # Hold the circumferential scale nearly constant along a taper, avoiding a
-    # seam that walks across the face of the root as its circumference shrinks.
-    span=TAU*max(radii)/tile_size
-    plant.data[material][1][before:]=[(uv_origin[0]+span*j/sides,uv_origin[1]-s/tile_size)
-                                      for s in distance for j in range(sides+1)]
-
-
 def palm_foot(plant, trunk, radius, height):
-    mat="coconut_bark";rng=random.Random(30944)
-    # The root-initiation zone is part of the bole, wider and darker at the soil line.
-    ts=np.r_[[-.52/height,-.31/height,-.16/height,-.072/height],np.linspace(0,1,89)]
-    def center(t):
-        return trunk(t) if t>=0 else trunk(0)+np.array([.066*t,height*t,-.02*t])
-    def width(t):
-        if t < 0: return np.interp(t*height,[-.52,-.31,-.16,-.072,0],[.20,.31,.39,.405,.39])
-        return radius(t)+.096*math.exp(-t*height*5.9)
-    def surface_point(t, a):
-        xz=direction(a)
-        y=t*height
-        zone=max(0.,1-abs(y+.015)/.58)**1.15
-        bulge=zone*(.029*math.sin(3*a+.7)+.018*math.cos(5*a-y*1.4)+.012*math.cos(9*a+.3))
-        return center(t)+(width(t)+bulge)*xz
-    sides=26;ps=[];uv=[];faces=[];col=[]
-    for i,t in enumerate(ts):
-        for j in range(sides+1):
-            # Increasing angle follows the glTF trunk winding of Plant.tube().
-            a=-TAU*j/sides
-            ps.append(surface_point(t,a))
-            uv.append((j/sides,6.7*(1-t)))
-            damp=max(0.,min(1.,(.42-t*height)/.45))*(.70+.14*math.sin(3*a+.8)+.1*math.cos(7*a))
-            col.append((.83-.16*damp,.85-.24*damp,.81-.27*damp))
-            if i and j:
-                q=i*(sides+1)+j
-                faces.extend([(q-sides-2,q-sides-1,q),(q-sides-2,q,q-1)])
-    plant.surface(mat,ps,uv,faces,(1,1,1))
-    plant.data[mat][3][-len(col):]=col
-    # Dense adventitious roots issue in uneven fans. Most quickly re-enter
-    # the soil; scattered shorter initials remain visible higher on the heel.
-    for i in range(56):
-        a=i*2.399963+rng.uniform(-.19,.19)
-        out=direction(a); side=direction(a+math.pi/2)
-        emergence=rng.uniform(.016,.195)*(.85+.22*math.cos(a-.6))
-        stem=surface_point(emergence/height,a)-out*.012
-        spread=rng.uniform(.055,.24)*(1.18 if i%8==0 else 1)
-        diameter=rng.uniform(.009,.018)*(1.36 if i%8==0 else 1.)
-        bend=rng.uniform(-.08,.08);sag=rng.uniform(.18,.37)
-        s=np.array([0.,.20,.48,.76,1.])
-        path=[stem+out*(spread*u)+side*(bend*math.sin(math.pi*u)*u)+
-              Y*(.024*math.sin(2.7*u)-sag*u**1.45) for u in s]
-        tint=rng.uniform(.68,1.)
-        root_cord(plant,mat,path,diameter*(1-.80*s),np.array([.91,.68,.48])*tint,
-                  6,(rng.random(),rng.random()),.76)
-    for i in range(39):
-        a=i*2.399963+rng.uniform(-.30,.30)
-        t=rng.uniform(.115,.298)/height
-        out=direction(a); shoulder=surface_point(t,a)
-        path=[shoulder-out*.012,shoulder+out*.008,shoulder+out*.023-Y*rng.uniform(.001,.014)]
-        r=rng.uniform(.007,.015)
-        root_cord(plant,mat,path,[r,r*.83,.002],(.86,.69,.51),5,(rng.random(),rng.random()),.7)
+    # Each root ridge grows out of the bole itself. Its angular path curls into
+    # a small fan at soil level; there are no separately intersecting root rods.
+    rng=random.Random(30944)
+    fibres=[]
+    for i in range(16):
+        fan=TAU*i/16+rng.uniform(-.09,.09)
+        swing=rng.uniform(-.16,.16)
+        count=rng.randrange(3,7)
+        for j in range(count):
+            lane=(j-(count-1)/2)*rng.uniform(.037,.054)
+            fibres.append((fan,lane,swing,rng.uniform(.11,.24),rng.uniform(.017,.036),
+                           rng.uniform(.018,.044),rng.uniform(0,TAU)))
+    fan,lane,swing,birth,breadth,relief,phase=np.array(fibres).T
+    samples=np.r_[[-.52,-.31,-.17,-.093,-.048,-.014,.018,.049,.081,.116,.155,.199,.247,.30,.36],
+                  np.linspace(0,height,89)[7:]]
+    ps=[];uv=[];faces=[];colors=[]
+    previous=0;previous_sides=0
+    for y in samples:
+        t=y/height
+        # Dense rings stop above the initiation zone, where the stem is smooth.
+        sides=208 if -.32<y<.31 else 26
+        a=-np.linspace(0,TAU,sides+1)
+        c=trunk(t) if y>=0 else np.array([.066*t,y,-.02*t])
+        r=(radius(t)+.079*math.exp(-y*5.9) if y>=0 else
+           np.interp(y,[-.52,-.31,-.17,-.093,0],[.14,.26,.295,.32,.373]))
+        zone=max(0.,1-abs(y+.015)/.59)**1.15
+        r=r+zone*(.028*np.sin(3*a+.7)+.018*np.cos(5*a-y*1.4)+.012*np.cos(9*a+.3))
+        journey=np.clip((birth-y)/.34,0,1.85)
+        emerge=np.clip((birth-y)/.095,0,1)
+        emerge=emerge**2*(3-2*emerge)
+        retreat=np.clip((y+.48)/.27,0,1)
+        path=fan+lane*(.36+1.80*journey)+swing*journey+(.032*np.sin(5*journey+phase))*journey
+        delta=(a[:,None]-path+np.pi)%TAU-np.pi
+        bead=np.exp(-.5*(delta/(breadth*(.84+.30*journey)))**2)*emerge*retreat
+        # Adjacent fibres keep their own shallow furrows while the common root
+        # pad swells out asymmetrically around the largest groups.
+        crests=bead @ (relief*(.58+.87*journey))
+        broad=(np.exp(-.5*(delta/.103)**2)*emerge) @ (relief*.12*journey*retreat)
+        radial=r+crests+broad
+        start=len(ps)
+        ps.extend(c+np.column_stack((radial*np.cos(a),np.zeros(len(a)),radial*np.sin(a))))
+        # Redirect the bottom of the photo tile between growth scars. This
+        # leaves actual longitudinal bark fibres in the damp root band.
+        base_v=6.7*(1-.236/height)
+        v=6.7*(1-t) if y>.236 else base_v+.23*(.236-y)
+        uv.extend(np.column_stack((-a/TAU,np.full_like(a,v))))
+        damp=np.clip((.235-y+.024*np.sin(4*a+.4)+.014*np.cos(7*a))/.21,0,1)
+        strands=np.clip(crests/.059,0,1)
+        dry=np.array([.83,.85,.81])
+        soil=np.array([.61,.49,.35])+strands[:,None]*np.array([.11,.095,.07])
+        colors.extend((1-damp[:,None])*dry+damp[:,None]*soil)
+        if previous_sides:
+            # Stitch unlike ring resolutions without cracks at the shoulder.
+            i=j=0
+            while i<previous_sides or j<sides:
+                if j==sides or (i<previous_sides and (i+1)*sides<=(j+1)*previous_sides):
+                    faces.append((previous+i,previous+i+1,start+j))
+                    i+=1
+                else:
+                    faces.append((previous+i,start+j+1,start+j))
+                    j+=1
+        previous=start;previous_sides=sides
+    plant.surface("coconut_bark",ps,uv,faces,(1,1,1))
+    plant.data["coconut_bark"][3][-len(colors):]=colors
 
 
 def coconut():
@@ -598,37 +618,42 @@ def coconut():
     return p
 
 
-def culm_sheath(plant, base, radius, tall, bearing, tint):
-    # A single overlapping, three-quarter wrap with a pointed torn edge. Its
-    # lower margin grows slightly through the culm and the soil.
-    angles=np.linspace(-2.62,2.62,15);ps=[];uv=[];faces=[]
-    for i,h in enumerate((0.,.23,.65,1.)):
+def culm_sheath(plant, center, stem_radius, base_y, tall, bearing, tint, peel):
+    # A clasping sheet with a ragged shoulder and a narrow curling blade.
+    # Sample the real culm profile at each vertex so the sheath follows its nodes.
+    angles=np.linspace(-2.25,2.35,15);ps=[];uv=[];faces=[]
+    for i,h in enumerate((0.,.21,.51,.74,.89,1.)):
         for j,delta in enumerate(angles):
-            angle=bearing+delta
-            tip=(1-abs(delta)/2.7)**1.9
-            profile=.27+.68*tip+.045*math.sin(delta*6+bearing)
-            r=radius*(1.17-.23*h+.12*h*tip+.20*h**3*tip)
-            ps.append(base+direction(angle)*r+Y*(h*tall*profile))
-            uv.append((.25+delta*.064, .82-h*tall*.8))
+            tip=max(0.,1-abs(delta)/2.4)**2.1
+            profile=.28+.65*tip+.046*math.sin(delta*5.8+bearing)
+            y=base_y+h*tall*profile
+            twist=.24*h+.14*math.sin(delta+.3)*h*h
+            angle=bearing+delta+twist
+            lip=(.009+.030*tip)*peel*h**3+.003*(.5+.5*math.cos(delta*8+h))
+            r=stem_radius(y)+.0015+lip
+            ps.append(center(y)+direction(angle)*r)
+            uv.append((.14+.72*j/(len(angles)-1),.11+.78*h*profile))
             if i and j:
                 k=i*len(angles)+j
                 faces.extend([(k-len(angles)-1,k-1,k),(k-len(angles)-1,k,k-len(angles))])
-    plant.surface("bamboo_stem",ps,uv,faces,tint)
+    plant.surface("bamboo_sheath",ps,uv,faces,tint)
 
 
-def bamboo_foot(plant, base, radius, bearing, rng):
-    mat="bamboo_stem";out=direction(bearing);side=direction(bearing+math.pi/2)
-    # The stem enters a rooted node before turning sideways into a short
-    # jointed rhizome. A few arcs remain visible at the edge of a bamboo clump.
-    culm_sheath(plant,base-Y*.027,radius,rng.uniform(.19,.34),bearing+rng.uniform(-1.3,1.3),
-                np.array([1.,.75,.44])*rng.uniform(.67,.93))
-    bend=rng.uniform(-.10,.10);reach=rng.uniform(.20,.39);depth=rng.uniform(.49,.72)
-    nodes=np.array([0.,.12,.27,.31,.35,.54,.58,.62,.81,1.])
+def bamboo_foot(plant, base, radius, bearing, center, stem_radius, culm_number, rng):
+    out=direction(bearing);side=direction(bearing+math.pi/2)
+    # Ragged sheath remnants occur at different nodes. Some old culms retain
+    # a papery collar higher up, while the adjacent green culm is almost bare.
+    culm_sheath(plant,center,stem_radius,-.032,rng.uniform(.16,.33),bearing+rng.uniform(-1.3,1.3),
+                np.array([.92,.80,.63])*rng.uniform(.72,.94),.48)
+    if culm_number in (0,2,3,6):
+        culm_sheath(plant,center,stem_radius,rng.uniform(.07,.16),rng.uniform(.15,.32),bearing+2.48,
+                    (.96,.88,.72),1.)
+    bend=rng.uniform(-.10,.10);reach=rng.uniform(.29,.45);depth=rng.uniform(.56,.74)
+    nodes=np.array([0.,.10,.19,.22,.26,.43,.47,.51,.69,.73,.78,1.])
     paths=[base+out*(u*reach)+side*(bend*math.sin(u*math.pi*.92))+
-           Y*(-.023+.085*math.sin(u*math.pi*.94)-depth*u**3.1) for u in nodes]
-    radii=radius*(1-.74*nodes)*np.array([.94,1.02,1.00,1.17,.98,.94,1.12,.94,.91,.79])
-    root_cord(plant,mat,paths,radii,np.array([.93,.69,.43])*rng.uniform(.72,.95),8,
-              (rng.random(),rng.random()),.49)
+           Y*(-.024+.112*math.sin(u*math.pi*.93)-depth*u**3.8) for u in nodes]
+    radii=radius*(1-.77*nodes)*np.array([1.01,1.08,1.04,1.22,1.02,1.,1.21,.98,.90,1.13,.91,.76])
+    plant.tube("bamboo_rhizome",paths,radii,(.86,.78,.64),sides=9,repeat=.7)
     for j in range(7):
         angle=bearing+rng.uniform(-2.7,2.7);run=direction(angle)
         root=base+run*radius*.77+Y*rng.uniform(.025,.095)
@@ -636,8 +661,7 @@ def bamboo_foot(plant, base, radius, bearing, rng):
         ts=np.array([0.,.23,.52,.83,1.])
         paths=[root+run*(length*t)+direction(angle+1.57)*(.019*math.sin(t*4+j))-
                Y*(.027*t+drop*t*t) for t in ts]
-        root_cord(plant,mat,paths,r*(1-.79*ts),np.array([.96,.79,.54])*rng.uniform(.64,.93),5,
-                  (rng.random(),rng.random()),.44)
+        plant.tube("bamboo_rhizome",paths,r*(1-.79*ts),(.83,.76,.66),sides=5,repeat=.6)
 
 
 def bamboo():
@@ -656,20 +680,25 @@ def bamboo():
             tt.extend([t-.010,t-.005,t]);rr.extend([r,1.23*r,r])
         culm_tint=np.array(shade(rng)) * np.array([.70,.82,.58] if i%3 else [.88,.84,.57])
         p.tube("bamboo_stem",[stalk(t) if t>=0 else root+Y*h*t for t in tt],rr,culm_tint,sides=8,repeat=2)
-        bamboo_foot(p,root,rad,a,roots_rng)
+        def axis(y):return stalk(y/h) if y>=0 else root+Y*y
+        def stalk_radius(y):return np.interp(y/h,tt,rr)
+        bamboo_foot(p,root,rad,a,axis,stalk_radius,i,roots_rng)
         if i in (1,4,6):
             # New spears form beyond the mature culms, bearing dry clasping
             # sheaths that peel back as the green shoot emerges.
             shoot_dir=direction(a+roots_rng.uniform(-.33,.33));shoot=root+shoot_dir*roots_rng.uniform(.16,.37)
             sh=roots_rng.uniform(.22,.46); r=roots_rng.uniform(.035,.053)
             heights=np.array([-.63/sh,-.16/sh,-.06,0,.16,.43,.66,.87,1.])
-            ps=[shoot+Y*t*sh+shoot_dir*max(t,0)**1.3*.061 for t in heights]
-            p.tube("bamboo_stem",ps,r*np.array([.23,.95,1.16,1.21,1.15,.90,.63,.30,.03]),
+            def shoot_axis(y):return shoot+Y*y+shoot_dir*max(y/sh,0)**1.3*.061
+            shoot_radii=r*np.array([.23,.95,1.16,1.21,1.15,.90,.63,.30,.03])
+            def shoot_radius(y):return np.interp(y/sh,heights,shoot_radii)
+            ps=[shoot_axis(t*sh) for t in heights]
+            p.tube("bamboo_stem",ps,shoot_radii,
                    [.72,.80,.56],sides=8,repeat=.51)
             for layer in range(3):
                 t=layer*.22
-                culm_sheath(p,shoot+Y*(t*sh-.022)+shoot_dir*t**1.3*.061, r*(1.18-.76*t),
-                            sh*(.75-.16*layer),a+2.4*layer,(.94-.09*layer,.69+.02*layer,.40))
+                culm_sheath(p,shoot_axis,shoot_radius,t*sh-.019,sh*(.77-.08*layer),
+                            a+2.4*layer,(.81+.07*layer,.67+.05*layer,.51),.58)
         for j in range(8):
             t=.37+.084*j+rng.uniform(-.020,.020)
             b=a+rng.uniform(-1.24,1.24);along=direction(b);start=stalk(t)
