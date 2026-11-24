@@ -27,8 +27,48 @@ class Mesh:
                 a=j*(sides+1)+i
                 if j and i:tri.extend([(a-sides-2,a-sides-1,a),(a-sides-2,a,a-1)])
         self.push(vs,uv,tri)
+
+    def rings(self, rings, uv):
+        stride = rings.shape[1]
+        row, col = np.indices((len(rings)-1, stride-1))
+        k = (row*stride+col).ravel()
+        triangles = np.vstack((np.column_stack((k, k+1, k+stride+1)),
+                               np.column_stack((k, k+stride+1, k+stride))))
+        start = len(self.p)
+        self.push(rings.reshape(-1, 3), uv.reshape(-1, 2), triangles)
+        # The charts split at one full revolution but the wood is continuous.
+        for row in range(len(rings)):
+            first = start + row*stride
+            last = first + stride-1
+            normal = self.n[first] + self.n[last]
+            self.n[first] = self.n[last] = normal / np.linalg.norm(normal)
+
     def save(self,scene,name,mat):
-        if self.p:scene.geometry(name,self.p,self.n,self.faces,mat,self.uv,source='Original botanical mesh and texture · Mưa Qua Bến Sông')
+        if not self.p:
+            return
+        node = scene.geometry(name,self.p,self.n,self.faces,mat,self.uv,source='Original botanical mesh and texture · Mưa Qua Bến Sông')
+        if 'normalTexture' in scene.d['materials'][mat]:
+            # Store the bark tangent basis in the geometry. The far GLB deliberately
+            # strips material textures and gets the same normal map from the prefab.
+            faces = np.asarray(self.faces)
+            positions = np.asarray(self.p)[faces]
+            uv = np.asarray(self.uv)[faces]
+            edge1, edge2 = positions[:,1]-positions[:,0], positions[:,2]-positions[:,0]
+            du, dv = uv[:,1]-uv[:,0], uv[:,2]-uv[:,0]
+            determinant = du[:,0]*dv[:,1]-du[:,1]*dv[:,0]
+            inv = np.divide(1., determinant, out=np.zeros_like(determinant), where=np.abs(determinant)>1e-12)
+            tangent = (edge1*dv[:,1,None]-edge2*du[:,1,None])*inv[:,None]
+            bitangent = (edge2*du[:,0,None]-edge1*dv[:,0,None])*inv[:,None]
+            normals = np.asarray(self.n)
+            along_u, along_v = np.zeros_like(normals), np.zeros_like(normals)
+            for index in faces.T:
+                np.add.at(along_u, index, tangent)
+                np.add.at(along_v, index, bitangent)
+            along_u -= normals*np.sum(normals*along_u, axis=1)[:,None]
+            along_u /= np.maximum(np.linalg.norm(along_u, axis=1)[:,None], 1e-12)
+            sign = np.where(np.sum(np.cross(normals, along_u)*along_v, axis=1) < 0, -1., 1.)
+            mesh = scene.d['meshes'][scene.d['nodes'][node]['mesh']]
+            mesh['primitives'][0]['attributes']['TANGENT'] = scene.accessor(np.column_stack((along_u, sign)), 'VEC4')
 
 
 def pixels(im,fmt):
@@ -54,14 +94,99 @@ def foliage_card():
 
 
 def woody_material(scene):
-    rng=np.random.default_rng(741)
-    z,x=np.mgrid[0:512,0:256];a=x/256*2*np.pi;b=z/512*2*np.pi
-    knots=np.sin(a*21+.67*np.sin(b*2.0+a*3))+.44*np.sin(a*43+b*2)+.22*np.sin(a*94+2.3*np.sin(b))
-    detail=.44*np.sin(a*6.+.83*np.sin(b))+rng.normal(0,.31,x.shape)
-    shade=knots*.55+detail
-    col=np.uint8(np.clip(np.array([84,77,62])[None,None,:]+shade[:,:,None]*np.array([11,11,10])[None,None,:],0,255))
-    tex=scene.texture('Weathered estuarine bark',pixels(Image.fromarray(col),'JPEG'))
-    return scene.insert('materials',{'name':'Bark · tide and weather','pbrMetallicRoughness':{'metallicFactor':0,'roughnessFactor':.84,'baseColorTexture':{'index':tex}}})
+    # The standalone habitat embeds small maps. Unity shares the full scan across LODs.
+    folder = (Path(__file__).resolve().parents[2] / 'MuaQuaBenSong_Unity' /
+              'Assets/MuaQuaBenSong/Art/Vegetation/Wind/ban_chua')
+
+    def embed(filename, label):
+        with Image.open(folder / filename) as source:
+            image = source.convert('RGB')
+            image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+            return scene.texture(label, pixels(image, 'JPEG'))
+
+    colour = embed('Bark_Colour.jpg', 'Weathered estuarine bark')
+    normal = embed('Bark_NormalGL.jpg', 'Bark surface normal')
+    orm = embed('Bark_ORM.jpg', 'Bark occlusion and roughness')
+    return scene.insert('materials', {
+        'name': 'Bark · tide and weather',
+        'pbrMetallicRoughness': {'baseColorTexture': {'index': colour},
+                                 'metallicRoughnessTexture': {'index': orm},
+                                 'metallicFactor': 0, 'roughnessFactor': .90},
+        'normalTexture': {'index': normal, 'scale': .76},
+        'occlusionTexture': {'index': orm, 'strength': .55},
+    })
+
+
+def tidal_bole(wood, roots):
+    # Cross-sections follow each buttress from the stem down to its buried toe.
+    # The trunk and primary roots share vertices at every junction.
+    theta = np.linspace(0, math.tau, 97)
+    root_angle, root_reach = np.asarray(roots).T
+    spread = np.array([1.04, .85, 1.08, 1.02, .82, .92, .95, 1.12])
+    # height, x/z centre, central stem radius, fraction of the buttress reach
+    sections = [
+        (3.06, -.46, .29, .051, 0), (2.70, -.34, .22, .095, 0),
+        (2.30, -.23, .16, .136, 0), (1.74, -.018, .031, .170, 0),
+        (1.30, .11, -.08, .196, 0), (.90, .105, -.046, .211, .012),
+        (.64, .092, -.011, .217, .037), (.44, .076, .014, .227, .089),
+        (.29, .062, .020, .241, .18), (.19, .047, .022, .249, .31),
+        (.12, .039, .020, .256, .47), (.07, .026, .017, .263, .63),
+        (.027, .018, .011, .272, .80), (-.015, .009, .005, .279, .92),
+        (-.075, 0, 0, .277, 1), (-.165, -.006, 0, .263, 1.045),
+        (-.31, -.009, 0, .238, 1.005), (-.48, -.012, 0, .182, .81),
+    ]
+    def turn(angle, dist):
+        return (.068*np.sin(angle*2+.39)*np.sin(dist*3.7) +
+                .11*np.sin(angle*3-.71)*dist**1.5)
+
+    rings = []
+    for height, cx, cz, stem_radius, reach in sections:
+        delta = (theta[:, None] - root_angle + np.pi) % math.tau - np.pi
+        width = spread*(.113+.125*(1-min(reach, 1)))
+        lobe = np.exp(-.5*(delta/width)**2)
+        stem = stem_radius*(1+.052*np.cos(3*theta+.52*height) +
+                            .034*np.sin(7*theta-.75*height)+.016*np.sin(14*theta+height))
+        radius = stem + reach*(lobe @ (root_reach-.24))
+        angle = theta + turn(theta, reach)
+        # Individual ridges rise to different heights above the substrate.
+        rise = .049*np.sin(theta*3+.45)*math.sin(min(reach, 1)*math.pi)
+        rings.append(np.column_stack((cx+radius*np.cos(angle), height+rise, cz+radius*np.sin(angle))))
+    rings = np.stack(rings)
+    along = np.zeros(rings.shape[:2])
+    along[1:] = np.cumsum(np.linalg.norm(np.diff(rings, axis=0), axis=2), axis=0)
+    # V runs continuously along each growth line, even as it turns horizontal.
+    uvs = np.stack((np.broadcast_to(2*theta/math.tau, along.shape), along/.9), axis=2)
+    wood.rings(rings, uvs)
+
+    # Flattened lateral roots leave individual flares, bend across the bank
+    # and disappear back into the soil. Rootlets share the bark draw call.
+    for i in (0, 2, 3, 5, 7):
+        sign = -1 if i % 2 else 1
+        takeoff = .30 if i in (0, 7) else .37
+        angle = root_angle[i] + turn(root_angle[i], takeoff)
+        outward = np.array([np.cos(angle), 0., np.sin(angle)])
+        cross = np.array([-outward[2], 0., outward[0]])
+        t = np.linspace(0, 1, 11)
+        length = root_reach[i]
+        run = .18+(length-.18)*(takeoff+.76*t)
+        side = sign * ((.14+.036*(i%3))*t + .075*np.sin(t*5.1))
+        y = .039 + (.038+.009*(i%3))*np.sin(t*np.pi) + .014*t*np.cos(t*6+i) - .23*t**2
+        centers = np.outer(run, outward) + np.outer(side, cross)
+        centers[:,1] = y
+        width = (.052+.009*(i%3))*(1-t)**.85+.005
+        axis = np.gradient(centers, axis=0)
+        axis /= np.linalg.norm(axis, axis=1)[:,None]
+        lateral = np.cross(axis, [0, 1, 0])
+        lateral /= np.linalg.norm(lateral, axis=1)[:,None]
+        up = np.cross(axis, lateral)
+        circle = np.linspace(0, math.tau, 11)
+        sleeve = (centers[:,None,:] + width[:,None,None] *
+                  (lateral[:,None,:]*np.cos(circle)[None,:,None] +
+                   .67*up[:,None,:]*np.sin(circle)[None,:,None]))
+        distance = np.r_[0., np.cumsum(np.linalg.norm(np.diff(centers, axis=0), axis=1))]
+        uv = np.stack(np.broadcast_arrays(.31*circle[None,:]/math.tau+i*.18,
+                                          distance[:,None]/.9+i*.27), axis=2)
+        wood.rings(sleeve, uv)
 
 
 def broadleaf(path):
@@ -69,12 +194,10 @@ def broadleaf(path):
     leaf=s.insert('materials',{'name':'Bần · twigs and broad foliage','alphaMode':'MASK','alphaCutoff':.36,'doubleSided':True,
         'pbrMetallicRoughness':{'baseColorTexture':{'index':skin},'roughnessFactor':.68,'metallicFactor':0}})
     wood=Mesh();sprays=Mesh();rng=np.random.default_rng(7182)
-    base=np.array([0.,-.025,0.]);fork=np.array([.11,1.30,-.08])
+    fork=np.array([.11,1.30,-.08])
     leader=np.array([-.23,2.30,.16]); upper=np.array([-.46,3.06,.29])
-    wood.tube([base,base+[.08,.23,.03],fork,leader,upper],[.37,.26,.196,.136,.051],14)
-    for i in range(8):
-        a=i*.792+rng.normal(0,.18);u=np.array([np.cos(a),0,np.sin(a)]);rr=rng.uniform(.62,1.22)
-        wood.tube([base+[0,.28,0],base+u*.34+[0,.10,0],base+u*rr],[.16,.11,.011],6)
+    roots = [(i*.792+rng.normal(0,.18), rng.uniform(.62,1.22)) for i in range(8)]
+    tidal_bole(wood, roots)
     for j in range(9):
         a=j*2.395+rng.uniform(-.32,.32);u=np.array([np.cos(a),0,np.sin(a)])
         # Branch collars leave the crooked bole at different elevations and angles.

@@ -15,6 +15,7 @@ Mỗi bộ đất gồm bốn ảnh 2K lưu màu bề mặt, hướng pháp tuy�
 
 ## Cây và nhà
 
+- **Vỏ thân và rễ cây bần** dùng bộ ảnh quét [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) của Rob Tuytel, phát hành theo [CC0](https://polyhaven.com/license). Unity dùng ảnh màu và pháp tuyến 2K, cùng ảnh độ che khuất và độ nhám 1K. Ba ảnh gốc nằm trong `../MuaQuaBenSong_Unity/Assets/MuaQuaBenSong/Art/Vegetation/Wind/ban_chua/`.
 - **Khóm chuối chủ đạo** được tạo riêng bằng Tripo H3.1 từ một ảnh gốc của dự án. Ảnh nằm tại `References/Tripo_chuoi.png`. Chi phí của lượt dựng này là 55 credit có sẵn. [Tác vụ trong Tripo Studio](https://studio.tripo3d.ai/workspace/generate/af14858a-16ba-4811-a4fb-7bd9dc8d6594)
 - **Nhà lá** dùng lại model Tripo từ lượt dựng căn nhà. Tệp gốc nằm tại `../MuaQuaBenSong_Tripo/Models/Nha_La_Mien_Tay_Tripo.glb`.
 - **Thực vật phụ** có sáu model riêng gồm cỏ, lúa trổ bông, cói, chuối phụ, tre và dừa. Lá và bông dùng ảnh ImageGen có nền trong suốt trên các mặt cong. Các tệp GLB và [ảnh bộ thực vật](Vegetation/Bo_thuc_vat.jpg) nằm trong thư mục `Vegetation/`. Nhóm này dùng 0 credit Tripo.

@@ -38,13 +38,21 @@ public static class BenSongWind
 
         Material Surface(Material source, string species)
         {
-            if (cache.TryGetValue((source, species), out var cached)) return cached;
+            var key = (source, species);
+            if (cache.TryGetValue(key, out var cached)) return cached;
+            // Rebuilding a prefab starts with embedded preview maps. The bần uses
+            // one full-resolution bark material on its trunk and roots at every LOD.
+            if (species == "ban_chua" && source.name == "Bark · tide and weather")
+            {
+                var bark = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/ban_chua/" + source.name + ".mat");
+                if (bark) source = bark;
+            }
             var sourcePath = AssetDatabase.GetAssetPath(source);
             var profile = Profiles[species];
             if (source.shader == shader && source.GetVector(Wind) == profile && source.enableInstancing
                 && (profile.w != 1 || source.GetShaderPassEnabled("MotionVectors")))
             {
-                cache[(source, species)] = source;
+                cache[key] = source;
                 return source;
             }
             Material material = source;
@@ -80,7 +88,7 @@ public static class BenSongWind
             if (profile.w == 1) material.SetShaderPassEnabled("MotionVectors", true);
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssetIfDirty(material);
-            cache[(source, species)] = material;
+            cache[key] = material;
             return material;
         }
 

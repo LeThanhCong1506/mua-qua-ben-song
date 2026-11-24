@@ -46,7 +46,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - baseColorTexture:
-        m_Texture: {fileID: -5018431025625349867, guid: 6c0101db1b044634692c45fc0671e7d2, type: 3}
+        m_Texture: {fileID: 2800000, guid: 410f734d69f8506a964cfb8033f71249, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - emissiveTexture:
@@ -54,15 +54,15 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - metallicRoughnessTexture:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 273f8cfbf24c5023bebba435aecb486e, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - normalTexture:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 5f13947adad25dd9b8b53e01acce1f87, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - occlusionTexture:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 273f8cfbf24c5023bebba435aecb486e, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - transmissionTexture:
@@ -153,11 +153,11 @@ Material:
     - emissiveTexture_texCoord: 0
     - metallicFactor: 0
     - metallicRoughnessTexture_texCoord: 0
-    - normalTexture_scale: 1
+    - normalTexture_scale: 0.76
     - normalTexture_texCoord: 0
-    - occlusionTexture_strength: 1
+    - occlusionTexture_strength: 0.55
     - occlusionTexture_texCoord: 0
-    - roughnessFactor: 0.84
+    - roughnessFactor: 0.90
     - transmissionFactor: 0
     m_Colors:
     - _BenSongWind: {r: 5.62, g: 0.019, b: 0.003, a: 1}
