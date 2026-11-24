@@ -97,7 +97,7 @@ public static class BenSongGroundCover
 
     // Rebuild the native vertex/index buffers too. CopySerialized alone can leave
     // the old GPU geometry bound after a brush changes submeshes or vertex layout.
-    static void CopyBuffers(Mesh source, Mesh target)
+    internal static void CopyBuffers(Mesh source, Mesh target)
     {
         using var original = MeshUtility.AcquireReadOnlyMeshData(source);
         var data = original[0];
@@ -227,7 +227,7 @@ public static class BenSongGroundCover
     }
 
     // The source terrain's east/west axis is mirrored on import from glTF.
-    static bool IsClearance(float x, float z)
+    internal static bool IsClearance(float x, float z)
     {
         if (x > -.80f && x < 8.8f && z > -6.9f && z < 1.2f) return true;
         if (x > -4.7f && x < .30f && z > 6.0f && z < 12.4f) return true;

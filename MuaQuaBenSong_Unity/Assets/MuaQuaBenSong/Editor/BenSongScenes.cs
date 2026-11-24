@@ -300,15 +300,16 @@ public static class BenSongScenes
         BenSongRootLitter.Apply(scene);
         BenSongGroundCover.Apply(scene);
         BenSongVegetationRendering.Apply(scene);
-        ApplyRiversideSurfaces(scene);
+        ApplyRiversideSurfaces(scene, plantFloodplain: true);
     }
 
-    static void ApplyRiversideSurfaces(Scene scene)
+    static void ApplyRiversideSurfaces(Scene scene, bool plantFloodplain = false)
     {
         BenSongGroundSurface.Apply(scene);
         BenSongCanopySurface.Apply(scene);
         BenSongWind.Apply(scene);
-        BenSongWaterSurface.Apply(scene);
+        if (plantFloodplain) BenSongFloodplainCover.Apply(scene);
+        BenSongWaterSurface.Apply(scene, refreshBankReflection: plantFloodplain);
         BenSongWeather.CapturePorch(scene);
     }
 
