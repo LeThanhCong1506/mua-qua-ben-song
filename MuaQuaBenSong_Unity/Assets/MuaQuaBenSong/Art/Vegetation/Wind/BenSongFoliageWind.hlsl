@@ -22,7 +22,7 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds, ou
         float slowGust = sin(.48 * t - .54 * phase + 1.3);
         float tipTravel = Profile.y * sin(.82 * t - phase) + Profile.z * slowGust;
         // Lean farther as a gust builds, then ease back on the same slow beat.
-        tipTravel *= 1.24 + .10 * slowGust;
+        tipTravel *= 4.6 + slowGust;
         float rootWeight = smoothstep(.04, .24, Position.y / Profile.x);
         float angle = rootWeight * tipTravel / Profile.x;
         float sine, cosine;
