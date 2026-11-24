@@ -157,6 +157,26 @@ public static class BenSongTreeCover
         return child;
     }
 
+    public static void SeatTrunks(Scene scene)
+    {
+        var plants = scene.GetRootGameObjects().Single(o => o.name == "Cây, cỏ và ruộng lúa");
+        using var ground = new BenSongGroundSampler(scene);
+        foreach (var lod in plants.GetComponentsInChildren<LODGroup>())
+        {
+            var source = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(lod.gameObject);
+            if (source != Folder + "coconut_palm.prefab" && source != Folder + "bamboo_clump.prefab" &&
+                source != Folder + "banana_clump.prefab") continue;
+            // These three meshes are authored with the stem collar at local y=0.
+            // Older outer-bank plantings used the analytic height before triangulation.
+            var trunk = lod.transform;
+            var foot = trunk.position;
+            if (!ground.TryGround(foot.x, foot.z, out var soil) || foot.y <= soil.y + .015f) continue;
+            foot.y = soil.y - .015f;
+            trunk.position = foot;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(trunk);
+        }
+    }
+
     public static void Apply(Scene scene)
     {
         var vegetation = scene.GetRootGameObjects().Single(o => o.name == "Cây, cỏ và ruộng lúa").transform;

@@ -294,6 +294,7 @@ public static class BenSongScenes
     {
         Physics.SyncTransforms();
         BenSongTreeCover.Apply(scene);
+        BenSongTreeCover.SeatTrunks(scene);
         BenSongRootLitter.Apply(scene);
         BenSongGroundCover.Apply(scene);
         BenSongVegetationRendering.Apply(scene);
