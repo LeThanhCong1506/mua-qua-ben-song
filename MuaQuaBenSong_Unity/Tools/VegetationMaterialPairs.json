@@ -1,0 +1,70 @@
+{
+  "pairs": [
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/bamboo_clump.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/bamboo_clump_LOD1.glb",
+      "highHash": "8e543d440b3d699810ffd32b6d63de9cef38c297083ac2d039a7c9f3af5b5c40",
+      "lowHash": "b5e2c8d25e874957f4aed95a02fd64c0c18efeafe4f55c78d5eaec0fbcf63831"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/ban_chua.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/ban_chua_LOD1.glb",
+      "highHash": "15833025a95318108ac0c6c08a6a0343b8e96b008122d17eb81072bc36b037c2",
+      "lowHash": "68be13b234c6b9b5063ead888896790bb559384fecfde2cb5b482d95c043e70e"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/banana_clump.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/banana_clump_LOD1.glb",
+      "highHash": "6ffa33d2c1f0375638e19822b4a3ed1e079d47c9a29da149be37617b20882e9f",
+      "lowHash": "1af257f7ee1f38843571c8731b0503a7f3bba4c26be05d87a2a775fecb182831"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/Chuoi_Tripo_LOD.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/Chuoi_Tripo_LOD1.glb",
+      "highHash": "b63811e7ebcddba9041748dd3dac06c5de9b56812ebfb08a1413ffb8b3f6de30",
+      "lowHash": "ca8f8ecb46fb83daff9d4a0b142d8c010dba3b36c06c1db5987a8a078f79cccd"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/co_bo_thap.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/co_bo_thap_LOD1.glb",
+      "highHash": "764a461a887b5b67b7c40745deb57c29e2bd678bf935bec228358f8bb92e4856",
+      "lowHash": "53eeb172e13b449b1a8ce6a7c42f06cbe47c99346fd86b16ae6b1105e5793875"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/coconut_palm.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/coconut_palm_LOD1.glb",
+      "highHash": "d6612c8137bf4a410759e33fbe9ae91713a43b8193b239e7e587e82be08b6105",
+      "lowHash": "5e6550ef31cec0093d7ebcae4acb92d4ad0fef296c9898a3a25cc0fe6eb71a43"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/go_dat_bo.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/go_dat_bo_LOD1.glb",
+      "highHash": "8990a5b83b574f2c4f77ac28cfbb2e461df7f7d5d42becf93079246e67789286",
+      "lowHash": "4dccb19fdaee4f8fd8a3c4389080aec96b42266bdbbabe9bf07cbb9d8a508e7e"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/grass_tuft.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/grass_tuft_LOD1.glb",
+      "highHash": "6dfb7962646a253bf937de71b1ebfd147af635f0f6c2b01472118d4e726d8ddb",
+      "lowHash": "4f8fc4cb18fc896589258a73e33f0f70634a9779e1e0128bec7524de8307c1a2"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/luc_binh.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/luc_binh_LOD1.glb",
+      "highHash": "9d5b0460e7c399873fbc8e07f6899004376c68d441bf50472bd8716ff4f4b9b4",
+      "lowHash": "4b0b70cb961ce33160e0fef513c54951b3e94653f4acf644a5de7e83623d81cb"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/paddy_rice.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/paddy_rice_LOD1.glb",
+      "highHash": "6642e54c9031d11a03baed00a352c26285749dce85b76fca0e39283ecb532ab6",
+      "lowHash": "1f559631329017b415dac4fe3365b24799b6e91bbd99b7c3a17daa1fcd4a8468"
+    },
+    {
+      "high": "Assets/MuaQuaBenSong/Art/Vegetation/riparian_sedge.glb",
+      "low": "Assets/MuaQuaBenSong/Art/Vegetation/LOD/riparian_sedge_LOD1.glb",
+      "highHash": "1c89ec22b322a3e3635e0b5854050737ee68cc7daaa0d488d7f8bbb2d5c044ee",
+      "lowHash": "0ad4514cea29f05c7bc54e0839eb3097a429313d3e2aba3d43241352b126391d"
+    }
+  ]
+}

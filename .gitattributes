@@ -1,0 +1,8 @@
+* text=auto
+*.meta text eol=lf
+*.unity text eol=lf
+*.prefab text eol=lf
+*.glb binary
+*.hdr binary
+*.jpg binary
+*.png binary
