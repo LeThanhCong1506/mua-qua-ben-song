@@ -14,6 +14,25 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds, ou
     {
         offsetWS = BenSongFloatingPlantOffsetWS(Position, absoluteWS, pivotWS, t);
     }
+    else if (Profile.w > .5)
+    {
+        // A tree's trunk and fronds share the same pivot and gust, including across LODs.
+        float2 windDirection = normalize(float2(.91, .415));
+        float phase = dot(pivotWS.xz, windDirection) * .26;
+        float tipTravel = Profile.y * sin(.82 * t - phase)
+                        + Profile.z * sin(.48 * t - .54 * phase + 1.3);
+        float rootWeight = smoothstep(.04, .24, Position.y / Profile.x);
+        float angle = rootWeight * tipTravel / Profile.x;
+        float sine, cosine;
+        sincos(angle, sine, cosine);
+
+        // One rotation preserves the crown silhouette. Only the base eases into the lean.
+        float3 arm = mul((float3x3)UNITY_MATRIX_M, Position);
+        float alongWind = dot(arm.xz, windDirection);
+        float travel = arm.y * sine + alongWind * (cosine - 1);
+        float rise = arm.y * (cosine - 1) - alongWind * sine;
+        offsetWS = float3(windDirection.x * travel, rise, windDirection.y * travel);
+    }
     else
     {
         // The terrain tilts some brush instances, so use local height to keep
@@ -21,15 +40,13 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds, ou
         // to co-located stem and leaf vertices, including at LOD boundaries.
         float height = saturate(Position.y / Profile.x);
         float lever = height * height;
-        float limb = Profile.w * saturate(length(Position.xz) / Profile.x)
-                     * smoothstep(.16, .55, height);
         const float2 direction = float2(.91, .415);
         const float2 crossWind = float2(-.415, .91);
         float along = dot(absoluteWS.xz, direction);
         float gust = sin(t * 1.48 - along * .76) + .44 * sin(t * .81 - along * .25 + .7);
         float quiver = sin(t * 3.53 - along * 1.96 + dot(absoluteWS.xz, crossWind) * 1.72);
-        float lateral = Profile.y * (.18 + .60 * gust) * (lever + .48 * limb);
-        float flutter = Profile.z * quiver * (lever + limb);
+        float lateral = Profile.y * (.18 + .60 * gust) * lever;
+        float flutter = Profile.z * quiver * lever;
         float2 horizontal = direction * lateral + crossWind * flutter;
         float scaleY = length(mul((float3x3)UNITY_MATRIX_M, float3(0, 1, 0)));
         offsetWS = float3(horizontal.x, -.13 * abs(lateral) + .22 * flutter, horizontal.y) * scaleY;

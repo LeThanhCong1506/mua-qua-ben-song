@@ -12,7 +12,8 @@ public static class BenSongWind
     const string Folder = "Assets/MuaQuaBenSong/Art/Vegetation/Wind";
     static readonly int Wind = Shader.PropertyToID("_BenSongWind");
 
-    // Reference mesh height, peak sway, blade flutter, form (herb/tree/floating).
+    // Height and two displacement amplitudes in mesh metres, then form (herb/tree/floating).
+    // Trees use the amplitudes for two slow gusts acting on the whole canopy.
     // Every slot in a species shares these values so attached stems move with leaves.
     static readonly Dictionary<string, Vector4> Profiles = new()
     {
@@ -20,11 +21,11 @@ public static class BenSongWind
         { "co_bo_thap", new Vector4(.13f, .018f, .007f, 0) },
         { "riparian_sedge", new Vector4(1.19f, .147f, .028f, 0) },
         { "paddy_rice", new Vector4(.84f, .104f, .020f, 0) },
-        { "banana_clump", new Vector4(2.36f, .19f, .068f, 1) },
-        { "Chuoi_Tripo_LOD", new Vector4(.98f, .061f, .021f, 1) },
-        { "coconut_palm", new Vector4(6.3f, .29f, .090f, 1) },
-        { "bamboo_clump", new Vector4(5.26f, .24f, .059f, 1) },
-        { "ban_chua", new Vector4(5.62f, .15f, .046f, 1) },
+        { "banana_clump", new Vector4(2.36f, .0185f, .004f, 1) },
+        { "Chuoi_Tripo_LOD", new Vector4(.98f, .0064f, .0016f, 1) },
+        { "coconut_palm", new Vector4(6.3f, .039f, .007f, 1) },
+        { "bamboo_clump", new Vector4(5.26f, .042f, .008f, 1) },
+        { "ban_chua", new Vector4(5.62f, .019f, .003f, 1) },
         { "luc_binh", new Vector4(.25f, 0, 0, 2) }
     };
 
