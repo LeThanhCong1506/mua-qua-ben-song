@@ -77,6 +77,8 @@ public static class BenSongForestLeaves
             material.CopyPropertiesFromMaterial(source);
         }
         material.shader = shader;
+        // Grazing sky light picks up the waxy leaf surface and its existing vein normals.
+        material.SetFloat("roughnessFactor", .46f);
         material.SetVector("_BenSongWind", new Vector4(.56f, .061f, .016f, 0));
         material.enableInstancing = true;
         EditorUtility.SetDirty(material);

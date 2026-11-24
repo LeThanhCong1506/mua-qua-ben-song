@@ -21,6 +21,13 @@ def luminance(rgb):
     return .2126 * rgb[..., 0] + .7152 * rgb[..., 1] + .0722 * rgb[..., 2]
 
 
+def damp_smoothness(dry, wet, grass):
+    # A thin water film follows the mapped puddle rims, ruts and low banks.
+    # Keep dry leaf litter rough and retain the variation in the scanned soil.
+    film = smooth(.23, .79, wet) * (1 - .85 * grass)
+    return dry + film * (.65 + .17 * dry - dry)
+
+
 def packed_detail():
     # Strip the large-scale lighting/color from each scan. HDRP blends this
     # relief into the location-specific color already painted on the terrain.
@@ -138,7 +145,8 @@ def world_maps():
     grass, wet, road = (field(f, mask_size) for f in (grass, wet, road))
     mask[..., 1] = 255 * (.18 + .82 * visibility) * np.sqrt(contact_ao)
     mask[..., 2] = 255 * np.clip(.94 - .44*wet + .08*grass, 0, 1)
-    mask[..., 3] = 255 * np.clip((1 - rough) * .81 + .12 * wet * road, .11, .67)
+    dry = np.clip((1 - rough) * .81 + .12 * wet * road, .11, .67)
+    mask[..., 3] = 255 * damp_smoothness(dry, wet, grass)
     Image.fromarray(mask).save(ART / "Dat_Mask.png")
     return Image.fromarray(color)
 

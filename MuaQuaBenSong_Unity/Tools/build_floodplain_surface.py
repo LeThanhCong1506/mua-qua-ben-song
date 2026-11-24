@@ -3,7 +3,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-from build_ground_surface import ART, SCANS, luminance, world_maps
+from build_ground_surface import ART, SCANS, damp_smoothness, luminance, world_maps
 from site_ground import (X0, X1, Z0, Z1, HOUSE_X, HOUSE_Z, height, near_bank, far_bank,
                          path_distance, paddy_distance, smooth)
 
@@ -47,6 +47,11 @@ def existing_surface(filename, shape):
     w = round(shape[0] * (X1-X0) / WIDTH)
     h = round(shape[1] * (Z1-Z0) / DEPTH)
     with Image.open(ART / filename) as image:
+        if image.mode == "RGBA":
+            # Smoothness occupies A. Premultiplied-alpha filtering would let a
+            # change to the water film bleed into the independent AO/detail channels.
+            return np.stack([np.asarray(channel.resize((w, h), Image.Resampling.LANCZOS))
+                             for channel in image.split()], axis=-1)
         return np.asarray(image.resize((w, h), Image.Resampling.LANCZOS))
 
 
@@ -175,7 +180,8 @@ def bake():
                 roughness /= total
                 values[..., 1] = 255*(.96-.08*wet-.035*smooth(-1, 1, -wide))
                 values[..., 2] = 255*np.clip(.94-.44*wet+.08*grassy, 0, 1)
-                values[..., 3] = 255*np.clip((1-roughness*(.93-.39*wet)-.082*(1-wet))*.81, .11, .67)
+                dry = np.clip((1-roughness*(.93-.39*wet)-.082*(1-wet))*.81, .11, .67)
+                values[..., 3] = 255*damp_smoothness(dry, wet, grassy)
             result[row:end] = np.clip(np.rint(values), 0, 255).astype("u1")
         if is_color:
             # Regenerate the unmodified source each time so the correction never
