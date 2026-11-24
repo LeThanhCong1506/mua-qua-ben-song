@@ -28,7 +28,7 @@ class Mesh:
                 if j and i:tri.extend([(a-sides-2,a-sides-1,a),(a-sides-2,a,a-1)])
         self.push(vs,uv,tri)
 
-    def rings(self, rings, uv):
+    def rings(self, rings, uv, normals=None):
         stride = rings.shape[1]
         row, col = np.indices((len(rings)-1, stride-1))
         k = (row*stride+col).ravel()
@@ -36,6 +36,9 @@ class Mesh:
                                np.column_stack((k, k+stride+1, k+stride))))
         start = len(self.p)
         self.push(rings.reshape(-1, 3), uv.reshape(-1, 2), triangles)
+        if normals is not None:
+            self.n[start:] = normals.reshape(-1, 3)
+            return
         # The charts split at one full revolution but the wood is continuous.
         for row in range(len(rings)):
             first = start + row*stride
@@ -117,6 +120,54 @@ def woody_material(scene):
     })
 
 
+def unwrap_buttress(points, ridge, anchor):
+    """Relax one bark chart to a metric scale on the actual sloping triangle faces."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import factorized
+    rows, cols = points.shape[:2]
+    row, col = np.indices((rows-1, cols-1))
+    k = (row*cols+col).ravel()
+    faces = np.vstack((np.column_stack((k, k+1, k+cols+1)),
+                       np.column_stack((k, k+cols+1, k+cols))))
+    triangles = points.reshape(-1, 3)[faces]
+    a, b = triangles[:,1]-triangles[:,0], triangles[:,2]-triangles[:,0]
+    cross = np.cross(a, b)
+    areas = np.linalg.norm(cross, axis=1)
+    normal = cross / areas[:,None]
+    # The crease at either side of a buttress is a seam. Its ridge tangent gives
+    # grain a single direction across both cheeks, including outward-facing toes.
+    down = np.diff(points[:,ridge], axis=0)[np.tile(row.ravel(), 2)]
+    u = np.cross(down, normal)
+    u /= np.linalg.norm(u, axis=1)[:,None]
+    v = np.cross(normal, u)
+    edges = np.stack((a, b), axis=1)
+    basis = np.stack((u, v), axis=2)
+    local = np.linalg.inv(edges @ basis)
+    # Area-weighted surface gradients. Hold the chart's top row exactly on the
+    # trunk UVs, and leave the soil-facing edge free to unwrap independently.
+    grad = np.concatenate((-local.sum(axis=2, keepdims=True), local), axis=2)
+    weights = np.sqrt(areas)
+    gradient = coo_matrix(((grad*weights[:,None,None]).ravel(),
+                           (np.repeat(np.arange(2*len(faces)), 3),
+                            np.repeat(faces[:,None,:], 2, axis=1).ravel())),
+                          shape=(2*len(faces), rows*cols)).tocsr()
+    free = gradient[:,cols:]
+    boundary = gradient[:,:cols] @ anchor
+    solve = factorized((free.T @ free).tocsc())
+    identity = np.broadcast_to(np.eye(2), (len(faces),2,2))
+    rotation = identity
+    # Alternating planar rotation and Poisson steps reduce shear without letting
+    # the scan turn sideways around the transition from vertical to horizontal.
+    for _ in range(6):
+        target = (weights[:,None,None]*(.80*rotation+.20*identity)/.76).reshape(-1, 2)
+        chart = np.vstack((anchor, solve(free.T @ (target-boundary))))
+        transform = (gradient @ chart).reshape(-1,2,2)/weights[:,None,None]
+        angle = np.arctan2(transform[:,1,0]-transform[:,0,1], transform[:,0,0]+transform[:,1,1])
+        cosine, sine = np.cos(angle), np.sin(angle)
+        rotation = np.stack((cosine,-sine,sine,cosine), axis=1).reshape(-1,2,2)
+    return chart.reshape(rows, cols, 2)
+
+
 def tidal_bole(wood, roots):
     # Cross-sections follow each buttress from the stem down to its buried toe.
     # The trunk and primary roots share vertices at every junction.
@@ -134,6 +185,7 @@ def tidal_bole(wood, roots):
         (.027, .018, .011, .272, .80), (-.015, .009, .005, .279, .92),
         (-.075, 0, 0, .277, 1), (-.165, -.006, 0, .263, 1.045),
         (-.31, -.009, 0, .238, 1.005), (-.48, -.012, 0, .182, .81),
+        (-.68, -.014, .005, .123, .54),
     ]
     def turn(angle, dist):
         return (.068*np.sin(angle*2+.39)*np.sin(dist*3.7) +
@@ -156,7 +208,28 @@ def tidal_bole(wood, roots):
     along[1:] = np.cumsum(np.linalg.norm(np.diff(rings, axis=0), axis=2), axis=0)
     # V runs continuously along each growth line, even as it turns horizontal.
     uvs = np.stack((np.broadcast_to(2*theta/math.tau, along.shape), along/.9), axis=2)
-    wood.rings(rings, uvs)
+    complete = Mesh()
+    complete.rings(rings, uvs)
+    smooth = np.asarray(complete.n).reshape(rings.shape)
+    collar = 6
+    wood.rings(rings[:collar+1], uvs[:collar+1], smooth[:collar+1])
+    sides = len(theta)-1
+    peaks = np.sort(root_angle % math.tau)*sides/math.tau
+    cuts = np.rint(.5*(peaks+np.r_[peaks[1:],peaks[0]+sides])).astype(int)
+    for peak, lo, hi in zip(peaks, np.r_[cuts[-1]-sides,cuts[:-1]], cuts):
+        indices = np.arange(lo,hi+1)
+        part = rings[collar:, indices%sides]
+        # Continue U across the periodic chart edge at zero degrees.
+        anchor = uvs[collar, indices%sides].copy()
+        anchor[:,0] = 2*indices/sides
+        chart = unwrap_buttress(part, round(peak)-lo, anchor)
+        wood.rings(part, chart, smooth[collar:,indices%sides])
+
+    # Bury and close the lowest face for exposed banks with a steep local grade.
+    perimeter = rings[-1,:-1]
+    base = np.vstack((perimeter, perimeter.mean(axis=0)))
+    j = np.arange(sides)
+    wood.push(base, base[:,[0,2]]/.76, np.column_stack((j, (j+1)%sides, np.full(sides,sides))))
 
     # Flattened lateral roots leave individual flares, bend across the bank
     # and disappear back into the soil. Rootlets share the bark draw call.
@@ -170,7 +243,7 @@ def tidal_bole(wood, roots):
         length = root_reach[i]
         run = .18+(length-.18)*(takeoff+.76*t)
         side = sign * ((.14+.036*(i%3))*t + .075*np.sin(t*5.1))
-        y = .039 + (.038+.009*(i%3))*np.sin(t*np.pi) + .014*t*np.cos(t*6+i) - .23*t**2
+        y = .039 + (.038+.009*(i%3))*np.sin(t*np.pi) + .014*t*np.cos(t*6+i) - .72*t**3
         centers = np.outer(run, outward) + np.outer(side, cross)
         centers[:,1] = y
         width = (.052+.009*(i%3))*(1-t)**.85+.005
