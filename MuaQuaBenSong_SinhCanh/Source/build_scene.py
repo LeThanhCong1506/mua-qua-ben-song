@@ -110,7 +110,10 @@ def land_and_water(scene):
         scene.geometry(name,wp,verts,remap,material,uv[used],np.column_stack((wp[:,0]/3.4,wp[:,2]/3.4)),'Original hydrology, clipped against continuous terrain')
     distant=scene.insert('materials',{'name':'Distant alluvial grass and litter','pbrMetallicRoughness':{
         'baseColorTexture':{'index':scene.texture('Far site · Forest Ground 01',ROOT/'Textures'/'Ground'/'grass'/'albedo.jpg')},
-        'baseColorFactor':[.65,.72,.62,1.],'roughnessFactor':.86,'metallicFactor':0.}})
+        'baseColorFactor':[.65,.72,.62,1.],'roughnessFactor':.86,'metallicFactor':0.},
+        # glTFast generates the tangent frame used by Unity's photo-detail layer
+        # when the source material declares a normal texture on the metric UVs.
+        'normalTexture':dict(scene.d['materials'][terrainmat]['normalTexture'],texCoord=0)})
     for key,xx,zz in [('West',np.linspace(-114.,X0,103),zs),('East',np.linspace(X1,115.,103),zs),
                       ('South',np.linspace(-114.,115.,230),np.linspace(-61.,Z0,43)),
                       ('North',np.linspace(-114.,115.,230),np.linspace(Z1,65.,42))]:

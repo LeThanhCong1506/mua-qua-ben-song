@@ -39,7 +39,7 @@ public static class BenSongWaterSurface
         return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
     }
 
-    static Material Surface(string name, Texture bed, Texture mask, Texture slopes, WaterUV mapping, float strength, float wavelength)
+    static Material Surface(string name, Texture bed, Texture mask, Texture slopes, WaterUV mapping, float strength, float wavelength, float opacity = 1f)
     {
         string path = Art + name + ".mat";
         var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -55,6 +55,9 @@ public static class BenSongWaterSurface
         material.SetTexture("_DetailMap", slopes);
         // The colour map's alpha measures water depth. Blend the actual bed and
         // submerged objects beneath the separately lit, reflective surface.
+        var tint = material.GetColor("_BaseColor");
+        tint.a = opacity;
+        material.SetColor("_BaseColor", tint);
         material.SetFloat("_BlendMode", 0);
         material.SetFloat("_EnableBlendModePreserveSpecularLighting", 1);
         material.SetFloat("_ReceivesSSRTransparent", 1);
@@ -134,7 +137,7 @@ public static class BenSongWaterSurface
         return AssetDatabase.LoadAssetAtPath<Cubemap>(path);
     }
 
-    static void BankReflection(Scene scene, MeshRenderer[] waters)
+    static void BankReflection(Scene scene, MeshRenderer[] waters, bool refresh)
     {
         var obj = scene.GetRootGameObjects().FirstOrDefault(o => o.name == ProbeName);
         if (!obj)
@@ -157,13 +160,13 @@ public static class BenSongWaterSurface
         hd.influenceVolume.boxBlendDistancePositive = new Vector3(6, .26f, 5);
         hd.influenceVolume.boxBlendDistanceNegative = new Vector3(6, .26f, 5);
         hd.weight = .78f;
-        var cube = CaptureEnvironment(Art + "HaiBoSong.exr", hd, waters);
+        var cube = CaptureEnvironment(Art + "HaiBoSong.exr", hd, waters, refresh);
         if (!cube) throw new InvalidDataException("Missing river reflection capture.");
         hd.customTexture = cube;
         EditorUtility.SetDirty(hd);
     }
 
-    public static void Apply(Scene scene)
+    public static void Apply(Scene scene, bool refreshBankReflection = false)
     {
         var landscape = scene.GetRootGameObjects().Single(o => o.name == "Bờ sông, ruộng và nền đất");
         var waters = landscape.GetComponentsInChildren<MeshRenderer>(true)
@@ -176,8 +179,9 @@ public static class BenSongWaterSurface
         var outerBed = Import("WaterBedOuter.png", true, false);
         var mask = Import("WaterMask.png", false, false);
         var slopes = Import("RippleStill.png", false, true);
-        var river = Surface("NuocSong", bed, mask, slopes, WaterUV.Site, 1.4f, 6.8f);
-        var outerRiver = Surface("NuocSongXa", outerBed, null, slopes, WaterUV.OuterReach, 1.4f, 6.8f);
+        const float riverOpacity = .93f;
+        var river = Surface("NuocSong", bed, mask, slopes, WaterUV.Site, 1.4f, 6.8f, riverOpacity);
+        var outerRiver = Surface("NuocSongXa", outerBed, null, slopes, WaterUV.OuterReach, 1.4f, 6.8f, riverOpacity);
         var paddy = Surface("NuocRuong", bed, mask, slopes, WaterUV.Site, .75f, 5.4f);
         var puddle = Surface("VungNuoc", bed, mask, slopes, WaterUV.Puddle, .45f, 4.8f);
         foreach (var renderer in waters)
@@ -190,7 +194,7 @@ public static class BenSongWaterSurface
             renderer.renderingLayerMask |= WaterLayer;
             PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
         }
-        BankReflection(scene, waters);
+        BankReflection(scene, waters, refreshBankReflection);
         var camera = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<HDAdditionalCameraData>(true))
             .Single(data => data.CompareTag("MainCamera"));
         camera.customRenderingSettings = true;
