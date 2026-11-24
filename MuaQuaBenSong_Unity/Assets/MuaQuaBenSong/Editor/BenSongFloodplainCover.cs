@@ -13,6 +13,8 @@ public static class BenSongFloodplainCover
     public const string RootName = "Rừng và thảm lá toàn đồng bằng";
     const string Prefabs = "Assets/MuaQuaBenSong/Prefabs/Vegetation/";
     static readonly string[] Trees = { "banana_clump", "bamboo_clump", "coconut_palm", "ban_chua" };
+    const string FarArt = "Assets/MuaQuaBenSong/Art/Vegetation/LOD/Far/";
+    const string HorizonName = "Tán cây đường chân trời";
     const float TileSize = 13f;
 
     sealed class Planting
@@ -126,17 +128,7 @@ public static class BenSongFloodplainCover
                 tree.transform.SetPositionAndRotation(foot - Vector3.up * .024f, Quaternion.Euler(0, Range(0, 360), 0));
                 tree.transform.localScale = new Vector3(scale * Range(.91f, 1.09f), scale, scale * Range(.91f, 1.09f));
                 PrefabUtility.RecordPrefabInstancePropertyModifications(tree.transform);
-                var lod = tree.GetComponent<LODGroup>();
-                var levels = lod.GetLODs();
-                levels[levels.Length - 1].screenRelativeTransitionHeight = .006f;
-                lod.SetLODs(levels);
-                PrefabUtility.RecordPrefabInstancePropertyModifications(lod);
-                foreach (var renderer in levels[levels.Length - 1].renderers)
-                {
-                    if (renderer.shadowCastingMode == ShadowCastingMode.Off) continue;
-                    renderer.shadowCastingMode = ShadowCastingMode.Off;
-                    PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
-                }
+                CanopyLods(tree.GetComponent<LODGroup>());
                 trunks.Add(point);
                 treeCounts[species]++;
                 Audit(foot, true);
@@ -214,6 +206,86 @@ public static class BenSongFloodplainCover
             $"Occupied sectors {sectors.Count(n => n > 0)}/{sectors.Length}; minimum sector {sectors.Min()}. " +
             $"Corner trees [{string.Join(", ", cornerTrees)}], corner forest floor [{string.Join(", ", corners)}] " +
             $"(SW, SE, NW, NE); {tiles.Count} instanced tiles.";
+    }
+
+    static MeshRenderer ImportedRenderer(MeshRenderer[] source, Renderer instance)
+    {
+        if (source.Length == 1) return source[0];
+        var original = PrefabUtility.GetCorrespondingObjectFromOriginalSource(instance) as MeshRenderer;
+        if (original && source.Contains(original)) return original;
+        // The bần imports separate named wood and crown nodes. A planted mesh can
+        // override its vertex buffers (notably the banana atlas) without renaming its node.
+        return source.Single(r => r.name == instance.name);
+    }
+
+    static void CanopyLods(LODGroup group)
+    {
+        var levels = group.GetLODs();
+        if (levels.Length != 3 && levels.Length != 4)
+            throw new InvalidOperationException("Missing floodplain canopy levels on " + group.name);
+        string path = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(group.gameObject);
+        string species = Trees.Single(t => path == Prefabs + t + ".prefab");
+        var oldShape = AssetDatabase.LoadAssetAtPath<GameObject>(FarArt + species + "_LOD2.glb");
+        string horizonPath = FarArt + species + "_LOD3.glb";
+        var horizonShape = AssetDatabase.LoadAssetAtPath<GameObject>(horizonPath);
+        if (!oldShape || !horizonShape) throw new InvalidOperationException("Missing horizon mesh for " + species);
+
+        // Wind/material overrides on the planted tree refer to game materials. Read the
+        // imported LOD2 slot names to map the new mesh to those exact material assets.
+        var original = oldShape.GetComponentsInChildren<MeshRenderer>();
+        var surfaces = new Dictionary<string, Material>(StringComparer.Ordinal);
+        foreach (var renderer in levels[2].renderers)
+        {
+            var source = ImportedRenderer(original, renderer);
+            var names = source.sharedMaterials;
+            var materials = renderer.sharedMaterials;
+            for (int i = 0; i < names.Length; i++) surfaces[names[i].name] = materials[i];
+        }
+        var child = group.transform.Find(HorizonName);
+        if (!child)
+        {
+            child = ((GameObject)PrefabUtility.InstantiatePrefab(horizonShape, group.transform)).transform;
+            child.name = HorizonName;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(child.gameObject);
+        }
+        var renderers = child.GetComponentsInChildren<MeshRenderer>();
+        var sources = horizonShape.GetComponentsInChildren<MeshRenderer>();
+        if (renderers.Length == 0 || renderers.Length != sources.Length)
+            throw new InvalidOperationException("Invalid horizon renderers for " + species);
+        foreach (var renderer in renderers)
+        {
+            var source = ImportedRenderer(sources, renderer);
+            var assigned = source.sharedMaterials.Select(m => surfaces[m.name]).ToArray();
+            if (renderer.sharedMaterials.SequenceEqual(assigned)) continue;
+            renderer.sharedMaterials = assigned;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+        }
+        if (levels.Length == 3) Array.Resize(ref levels, 4);
+        levels[0].screenRelativeTransitionHeight = .89f;
+        levels[1].screenRelativeTransitionHeight = .60f;
+        // A 7 m palm at the scene's 54-degree FOV and LOD bias 2 enters
+        // the horizon tier at about 65 m. Smaller understory trees switch sooner.
+        levels[2].screenRelativeTransitionHeight = .21f;
+        levels[3] = new LOD(.006f, renderers);
+        group.SetLODs(levels);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(group);
+        // Keep close contact shadows. Farther trees still receive shade without
+        // submitting alpha-tested blades and fronds to the sun's shadow cascades.
+        for (int level = 1; level < levels.Length; level++)
+        foreach (var renderer in levels[level].renderers)
+        {
+            if (renderer.shadowCastingMode == ShadowCastingMode.Off) continue;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+        }
+    }
+
+    public static int RefreshCanopyLods(Scene scene)
+    {
+        var forest = scene.GetRootGameObjects().Single(o => o.name == RootName);
+        var trees = forest.GetComponentsInChildren<LODGroup>();
+        foreach (var tree in trees) CanopyLods(tree);
+        return trees.Length;
     }
 
     public static string Apply(Scene scene)

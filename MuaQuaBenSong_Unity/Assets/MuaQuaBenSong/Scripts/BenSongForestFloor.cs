@@ -26,6 +26,7 @@ public sealed class BenSongForestFloor : MonoBehaviour
         public int form;
         public Plant[] plants;
         [NonSerialized] public Matrix4x4[] matrices;
+        [NonSerialized] public Matrix4x4[] half, quarter;
     }
 
     [Serializable]
@@ -60,11 +61,18 @@ public sealed class BenSongForestFloor : MonoBehaviour
             foreach (var batch in tile.batches)
             {
                 batch.matrices = new Matrix4x4[batch.plants.Length];
+                batch.half = new Matrix4x4[(batch.plants.Length + 1) / 2];
+                batch.quarter = new Matrix4x4[(batch.plants.Length + 3) / 4];
                 for (int i = 0; i < batch.plants.Length; i++)
                 {
                     var plant = batch.plants[i];
-                    batch.matrices[i] = localToWorld * Matrix4x4.TRS(plant.foot,
+                    var matrix = localToWorld * Matrix4x4.TRS(plant.foot,
                         Quaternion.Euler(0, plant.yaw, 0), Vector3.one * plant.scale);
+                    batch.matrices[i] = matrix;
+                    // Plant order is randomized within each individual colony. These nested
+                    // subsets retain the same feet when transitioning to a sparser tier.
+                    if ((i & 1) == 0) batch.half[i / 2] = matrix;
+                    if ((i & 3) == 0) batch.quarter[i / 4] = matrix;
                 }
             }
         }
@@ -81,18 +89,26 @@ public sealed class BenSongForestFloor : MonoBehaviour
         {
             if (!camera || (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView)
                 || (camera.cullingMask & (1 << gameObject.layer)) == 0) continue;
+            var eye = camera.transform.position;
+            bool orthographic = camera.orthographic;
+            if (orthographic && camera.orthographicSize > 110f) continue;
             GeometryUtility.CalculateFrustumPlanes(camera, planes);
             foreach (var tile in tiles)
             {
                 var bounds = tile.worldBounds;
                 if (!GeometryUtility.TestPlanesAABB(planes, bounds)) continue;
-                float distanceSq = bounds.SqrDistance(camera.transform.position);
-                if (camera.orthographic ? camera.orthographicSize > 110f : distanceSq > 78f * 78f) continue;
-                bool near = camera.orthographic ? camera.orthographicSize < 13f : distanceSq < 13f * 13f;
+                float distanceSq = bounds.SqrDistance(eye);
+                if (!orthographic && distanceSq > 45f * 45f) continue;
+                bool near = orthographic ? camera.orthographicSize < 13f : distanceSq < 8f * 8f;
+                // The closest edge keeps plants by the camera detailed. The centre governs
+                // distant density so the far side of a 13 m tile cannot extend each tier.
+                float centerSq = (bounds.center - eye).sqrMagnitude;
                 foreach (var batch in tile.batches)
                 {
                     var form = forms[batch.form];
                     var mesh = near ? form.near : form.far;
+                    var instances = !orthographic && centerSq > 36f * 36f ? batch.quarter :
+                        !orthographic && centerSq > 27f * 27f ? batch.half : batch.matrices;
                     var parameters = new RenderParams(form.material)
                     {
                         camera = camera,
@@ -104,9 +120,9 @@ public sealed class BenSongForestFloor : MonoBehaviour
                         motionVectorMode = MotionVectorGenerationMode.Camera
                     };
                     // Stay below the per-draw limit on devices using both transform matrices.
-                    for (int i = 0; i < batch.matrices.Length; i += 256)
-                        Graphics.RenderMeshInstanced(parameters, mesh, 0, batch.matrices,
-                            Mathf.Min(256, batch.matrices.Length - i), i);
+                    for (int i = 0; i < instances.Length; i += 256)
+                        Graphics.RenderMeshInstanced(parameters, mesh, 0, instances,
+                            Mathf.Min(256, instances.Length - i), i);
                 }
             }
         }
