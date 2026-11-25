@@ -1,6 +1,7 @@
 """Detail the BURNER skin atlas in glTF texture space, preserving its hand UVs."""
 
 from functools import lru_cache
+from io import BytesIO
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -33,6 +34,8 @@ def _hair(width, height):
     rng = np.random.default_rng(19137)
     coat = Image.new("L", (width, height))
     draw = ImageDraw.Draw(coat)
+    roots = Image.new("L", coat.size)
+    mark = ImageDraw.Draw(roots)
     for _ in range(1500):
         u, v = rng.uniform(0, 1, 2)
         dorsal = np.sin(np.pi * u) ** 2
@@ -43,8 +46,13 @@ def _hair(width, height):
         x, y = u * width, v * height
         points = [(x, y), (x + (.65 * drift + .08 * length) * width, y + .43 * length * height),
                   (x + drift * width, y + length * height)]
-        draw.line(points, fill=int(rng.uniform(45, 155)), width=max(1, round(width / 1750)))
-    return np.asarray(coat.filter(ImageFilter.GaussianBlur(max(.35, width / 3200))), dtype="f4") / 255.
+        darkness = int(rng.uniform(45, 155))
+        draw.line(points, fill=darkness, width=max(1, round(width / 1550)))
+        radius = width * (.00055 + .00065 * darkness / 155)
+        mark.ellipse((x-radius, y-radius, x+radius, y+radius), fill=darkness)
+    def soften(layer, radius):
+        return np.asarray(layer.filter(ImageFilter.GaussianBlur(radius)), dtype="f4") / 255.
+    return soften(coat, max(.35, width / 3200)), soften(roots, max(.5, width / 1900))
 
 
 @lru_cache(maxsize=1)
@@ -60,6 +68,12 @@ def _forearm(width, height):
     pores = np.clip((-skin - .27) * 1.7, 0, 1) ** 2
     follicles = _noise(width, height, 179, 137, 1949)
     freckles = np.clip((-follicles - .71) * 4.2, 0, 1) ** 2 * (.3 + dorsal * .7)
+    # Pigment varies at a second scale. Irregular groups of small spots remain legible after mip filtering.
+    patches = _noise(width, height, 43, 38, 8649)
+    pigment = np.clip((-patches - .65 - .13 * mids) * 3.3, 0, 1) ** 2 * (.18 + .82 * dorsal)
+    texture = _noise(width, height, 130, 99, 8421)
+    skin_lines = np.clip(.35 - np.abs(texture + .23 * mids), 0, .35) / .35
+    skin_lines *= np.clip(-.1 - mids, 0, .8) * (.28 + .72 * dorsal)
 
     vessels = np.zeros((height, width), dtype="f4")
     for center, phase, width_uv, lower, upper in [
@@ -77,19 +91,22 @@ def _forearm(width, height):
         line = center + .026 * np.cos(2 * np.pi * u + phase) + .006 * np.sin(6 * np.pi * u)
         folds += inner * np.exp(-((v - line) / width_uv) ** 2) * (.60 + .40 * mids)
 
-    hair = _hair(width, height)
-    shade = 5 * blotch + 2.5 * mids + 1.25 * grain - 3.4 * pores - 6.3 * freckles - 7.5 * folds
+    hair, roots = _hair(width, height)
+    shade = (7.2 * blotch + 4.3 * mids + 1.45 * grain - 4.2 * pores - 9.5 * freckles
+             - 8.5 * folds - 2.8 * skin_lines)
     # Bare skin continues from the palm. Sleeve occlusion belongs to scene lighting.
     wrist = 1 - _smooth(v / .30)
     base = np.array([145, 111, 91], dtype="f4")
     color = (base + wrist[..., None] * [1.5, 1.0, 1.0] + shade[..., None] * (1 - .32 * wrist[..., None])
              + dorsal[..., None] * [3, 1, .5] + blotch[..., None] * [1.4, -.7, -1.2]
-             + vessels[..., None] * [-6.2, -2.0, .8] - hair[..., None] * [36, 29, 23])
-    rough = 172 + 4.5 * blotch + 4 * skin + 10 * pores + 5 * folds - 4 * hair
+             + vessels[..., None] * [-7, -2, 1.2] + pigment[..., None] * [-11, -13, -11]
+             - hair[..., None] * [46, 37, 29] - roots[..., None] * [13, 14, 12])
+    rough = 173 + 5.5 * blotch + 4.5 * mids + 5 * skin + 11 * pores + 6 * folds + 6 * skin_lines - 4 * hair
     surface = np.full((height, width, 3), 255, dtype="uint8")
     surface[:, :, 1] = np.rint(rough).astype("uint8")
 
-    relief = -.82 * pores + .19 * grain - 1.25 * folds + 1.7 * vessels - .18 * freckles
+    relief = (-.90 * pores + .19 * grain - 1.35 * folds + 2.2 * vessels - .22 * freckles
+              - 1.38 * skin_lines - .85 * roots + .70 * mids)
     # Match slopes at different output resolutions. The transverse slope wraps around the tube.
     dx = (np.roll(relief, -1, axis=1) - np.roll(relief, 1, axis=1)) * (.5 * width / 1720)
     dy = np.gradient(relief, axis=0) * (height / 900)
@@ -100,6 +117,59 @@ def _forearm(width, height):
 def _encode_normals(x, y):
     unit = 1 / np.sqrt(1 + x * x + y * y)
     return _rgb(np.stack((x * unit, y * unit, unit), axis=-1) * 127.5 + 127.5)
+
+
+def _joint_folds(source, xyz, faces, uv, size):
+    """Trace short skin folds over the actual surface of each middle finger joint in bind pose."""
+    from roll_first_person_sleeves import frame_data, unit
+
+    nodes, positions = frame_data(source)
+    lookup = {node: p for node, p in zip(nodes, positions)}
+    hierarchy = source.doc["nodes"]
+    parents = {child: i for i, n in enumerate(hierarchy) for child in n.get("children", [])}
+    image = Image.new("L", size)
+    draw = ImageDraw.Draw(image)
+    width = max(1, round(size[0] / 1350))
+    for node, center in lookup.items():
+        name = hierarchy[node].get("name", "")
+        if not any(d in name for d in ("Index2_", "Middle2_", "Ring2_", "Pinky2_", "Thumb2_")):
+            continue
+        end = lookup[hierarchy[node]["children"][0]]
+        axis = unit(end - lookup[parents[node]])
+        dorsal = unit(np.array([0, 1, 0]) - axis[1] * axis)
+        lateral = np.cross(axis, dorsal)
+        length = np.linalg.norm(end - center)
+        local = faces[np.linalg.norm(xyz[faces] - center, axis=-1).min(axis=1) < length * .80]
+        tri = xyz[local]
+        edge1, edge2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+        phase = node * 1.81
+        for side, offset, strength in [(1, -.035, 190), (1, .095, 95), (-1, .01, 140)]:
+            previous = None
+            for angle in np.linspace(-1.08, 1.08, 29):
+                # A slight asymmetric bow follows the knuckle without drawing a ring around the finger.
+                bend = offset + .063 * angle**2 + .024 * np.sin(3.1 * angle + phase)
+                start = center + axis * length * bend
+                ray = side * dorsal * np.cos(angle) + lateral * np.sin(angle)
+                cross = np.cross(ray, edge2)
+                denom = np.einsum("ij,ij->i", edge1, cross)
+                delta = start - tri[:, 0]
+                det = np.where(np.abs(denom) > 1e-9, denom, np.inf)
+                a = np.einsum("ij,ij->i", delta, cross) / det
+                tail = np.cross(delta, edge1)
+                b = tail @ ray / det
+                distance = np.einsum("ij,ij->i", edge2, tail) / det
+                hits = np.flatnonzero((a >= 0) & (b >= 0) & (a+b <= 1) &
+                                      (distance > 1e-7) & (distance < .9 * length))
+                if not len(hits):
+                    previous = None
+                    continue
+                hit = hits[distance[hits].argmin()]
+                pixel = np.array([1 - a[hit] - b[hit], a[hit], b[hit]]) @ uv[local[hit]]
+                if previous is not None and np.linalg.norm(previous - pixel) < size[0] * .014:
+                    opacity = strength * (1 - (abs(angle) / 1.10)**2) * (.84 + .16 * np.sin(3 * angle + phase))
+                    draw.line([tuple(previous), tuple(pixel)], fill=round(opacity), width=width)
+                previous = pixel
+    return np.asarray(image.filter(ImageFilter.GaussianBlur(max(.45, size[0]/3000))), dtype="f4") / 255.
 
 
 @lru_cache(maxsize=1)
@@ -136,7 +206,37 @@ def skin_tone_mask(source, size):
     # Dilation gives the retouched UVs the same color in their bilinear and mip gutters.
     guard = max(1, round(w / 500))
     raster = Image.fromarray(np.uint8(np.rint(mask.clip(0, 1) * 255)))
-    return raster.filter(ImageFilter.MaxFilter(2 * guard + 1)).filter(ImageFilter.GaussianBlur(guard / 3))
+    raster = raster.filter(ImageFilter.MaxFilter(2 * guard + 1)).filter(ImageFilter.GaussianBlur(guard / 3))
+
+    # Read folds from both authored maps. Pigment by itself is not a height feature.
+    # Exclude terminal phalanges to keep the scanned nail beds and finger pads intact.
+    prim = source.doc["meshes"][0]["primitives"][0]
+    mat = source.doc["materials"][prim["material"]]
+    def slot(info):
+        index = source.doc["textures"][info["index"]]["source"]
+        view = source.doc["images"][index]["bufferView"]
+        return Image.open(BytesIO(source.view(view))).convert("RGB").resize(size, Image.Resampling.LANCZOS)
+    albedo = slot(mat["pbrMetallicRoughness"]["baseColorTexture"]).convert("L")
+    large = np.asarray(albedo.filter(ImageFilter.GaussianBlur(max(1.5, w / 255))), dtype="f4")
+    small = np.asarray(albedo.filter(ImageFilter.GaussianBlur(max(.42, w / 2450))), dtype="f4")
+    normal = np.asarray(slot(mat["normalTexture"]), dtype="f4")
+    slopes = np.hypot(normal[..., 0] - 127.5, normal[..., 1] - 127.5)
+    trough = _smooth((large - small - 1.1) / 17) * (.22 + .78 * _smooth((slopes - 3) / 21))
+    joint_ids = np.array(source.doc["skins"][0]["joints"])[attributes["JOINTS_0"]]
+    tips = [i for i, node in enumerate(source.doc["nodes"])
+            if any(n in node.get("name", "") for n in ("Thumb3_", "Index3_", "Middle3_", "Ring3_", "Pinky3_"))]
+    influence = (np.isin(joint_ids, tips) * attributes["WEIGHTS_0"]).sum(1)
+    protected = Image.new("L", size)
+    paint = ImageDraw.Draw(protected)
+    for face in faces[influence[faces].max(axis=1) > .10]:
+        paint.polygon([tuple(p) for p in uv[face]], fill=255)
+    protected = protected.filter(ImageFilter.MaxFilter(2 * guard + 1)).filter(ImageFilter.GaussianBlur(guard / 2))
+    eligible = (1 - np.asarray(protected, dtype="f4") / 255.) * (1 - np.asarray(raster, dtype="f4") / 255.)
+    # Companion fields share the original atlas/rig. Keeping them on this mask avoids reliance on map order.
+    joints = _joint_folds(source, xyz, faces, uv, size)
+    raster.info["folds"] = Image.fromarray(np.rint(255 * np.maximum(trough, joints) * eligible).astype("uint8"))
+    raster.info["detail_area"] = Image.fromarray(np.rint(255 * eligible).astype("uint8"))
+    return raster
 
 
 def _existing_hands(bitmap, semantic, wrist_mask):
@@ -149,6 +249,11 @@ def _existing_hands(bitmap, semantic, wrist_mask):
               if wrist_mask is not None else np.zeros((y1 - y0, width), dtype="f4"))
     fine = _noise(width, y1 - y0, 530, 165, 812)
     pores = np.clip((-fine - .36) * 1.8, 0, 1) ** 2
+    mid = _noise(width, y1 - y0, 90, 64, 8783)
+    def field(key):
+        saved = wrist_mask.info.get(key) if wrist_mask is not None else None
+        return np.asarray(saved.crop((0, y0, width, y1)), dtype="f4") / 255. if saved is not None else 0.
+    folds, area = field("folds"), field("detail_area")
     if semantic == "Color":
         # Skin relief is a luminance change. Existing pigmentation and nail color are retained.
         grey = np.asarray(original.convert("L"), dtype="f4")
@@ -159,13 +264,15 @@ def _existing_hands(bitmap, semantic, wrist_mask):
         broad_rgb = np.asarray(original.filter(ImageFilter.GaussianBlur(max(1., width / 620))), dtype="f4")
         residual = np.clip(pixels - broad_rgb, -7, 7)
         uncovered = np.array([149, 114, 94], dtype="f4") + .12 * (broad_rgb - [149, 114, 94]) + .70 * residual
-        edited = _rgb(pixels + weight[..., None] * (uncovered - pixels) + delta[..., None])
+        shading = delta - 11 * folds + area * (2.7 * mid + .6 * fine - 1.25 * pores)
+        edited = _rgb(pixels + weight[..., None] * (uncovered - pixels) + shading[..., None])
     elif semantic == "Surface":
-        pixels[..., 1] += weight * .78 * (172 - pixels[..., 1]) + 3 * fine + 7 * pores
+        pixels[..., 1] += (weight * .78 * (172 - pixels[..., 1]) + 3 * fine + 7 * pores
+                           + area * (3.2 * mid + 2.5 * pores) + 12 * folds)
         edited = _rgb(pixels)
     else:
         nx, ny, nz = (pixels / 127.5 - 1).transpose(2, 0, 1)
-        relief = -.48 * pores + .13 * fine
+        relief = -.48 * pores + .13 * fine - 1.65 * folds + area * (.72 * mid - .12 * pores)
         dy, dx = np.gradient(relief)
         slope = max(.125, width / 2048)
         nz = np.maximum(.18, nz)

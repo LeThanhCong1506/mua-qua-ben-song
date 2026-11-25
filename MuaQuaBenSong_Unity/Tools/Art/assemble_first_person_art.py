@@ -245,7 +245,7 @@ def main():
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
-        "changes": "Rolled olive cuffs, extended forearm mesh, matched skin tones across the wrist and refined cloth textures; replaced visual exterior."}
+        "changes": "Rolled olive cuffs, extended forearm mesh, balanced and detailed skin, weathered olive cloth; replaced visual exterior."}
     out.d["extensionsUsed"] = ["KHR_materials_specular"]
     out.save(args.output)
 
