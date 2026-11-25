@@ -11,9 +11,50 @@ public sealed class BenSongViewClips : MonoBehaviour
     [SerializeField] AnimationClip fire;
     [SerializeField] Transform flashAnchor;
 
+    [Header("Căn tay theo model")]
+    [SerializeField] Transform rightHand;
+    [SerializeField] Transform leftHand;
+    [SerializeField] Transform prop;
+    [SerializeField] Transform movingAccessory;
+    [SerializeField] Transform spareAccessory;
+    [SerializeField, Tooltip("Dời model theo các trục của đạo cụ, tính bằng cm.")]
+    Vector3 propCm;
+    [SerializeField, Tooltip("Dời cổ tay phải theo các trục của đạo cụ, tính bằng cm.")]
+    Vector3 rightHandCm;
+    [SerializeField, Tooltip("Dời cổ tay trái lúc cầm theo các trục của đạo cụ, tính bằng cm.")]
+    Vector3 leftHoldCm;
+    [SerializeField, Tooltip("Dời tay trái theo các trục của băng đạn trong đoạn nạp, tính bằng cm.")]
+    Vector3 leftReloadCm;
+    [SerializeField, Tooltip("Dời băng đạn theo các trục của băng đạn, tính bằng cm.")]
+    Vector3 accessoryCm;
+    [SerializeField] Vector3 accessoryEuler;
+    [SerializeField, Range(.75f, 1.25f)] float accessoryScale = 1f;
+
     PlayableGraph graph;
     AnimationMixerPlayable mixer;
     readonly AnimationClipPlayable[] tracks = new AnimationClipPlayable[3];
+    Vector3 propRest, flashRest;
+    LocalPose accessoryRest, spareRest;
+    bool restCaptured;
+
+    readonly struct LocalPose
+    {
+        readonly Vector3 position, scale;
+        readonly Quaternion rotation;
+
+        public LocalPose(Transform target)
+        {
+            position = target.localPosition;
+            rotation = target.localRotation;
+            scale = target.localScale;
+        }
+
+        public void Apply(Transform target, Vector3 displacement, Vector3 euler, float size)
+        {
+            target.SetLocalPositionAndRotation(position + displacement, rotation * Quaternion.Euler(euler));
+            target.localScale = scale * size;
+        }
+    }
 
     public bool IsConfigured => hold && reload && fire && flashAnchor;
     public Transform FlashAnchor => flashAnchor;
@@ -61,6 +102,7 @@ public sealed class BenSongViewClips : MonoBehaviour
         if (!Application.isPlaying)
         {
             Clip(pose).SampleAnimation(gameObject, active == 0 ? idleTime : actionTime);
+            AlignHands(pose, actionPhase, active == 0 ? 0f : 1f);
             return;
         }
         if (!graph.IsValid()) Initialize();
@@ -74,11 +116,48 @@ public sealed class BenSongViewClips : MonoBehaviour
         mixer.SetInputWeight(1, active == 1 ? actionWeight : 0f);
         mixer.SetInputWeight(2, active == 2 ? actionWeight : 0f);
         graph.Evaluate(0f);
+        AlignHands(pose, actionPhase, actionWeight);
     }
+
+    void AlignHands(BenSongFirstPersonView.Pose pose, float phase, float actionWeight)
+    {
+        if (!prop || !rightHand || !leftHand || !movingAccessory || !spareAccessory) return;
+        if (!restCaptured)
+        {
+            propRest = prop.localPosition;
+            flashRest = flashAnchor.localPosition;
+            accessoryRest = new LocalPose(movingAccessory);
+            spareRest = new LocalPose(spareAccessory);
+            restCaptured = true;
+        }
+
+        prop.localPosition = propRest + propCm * .01f;
+        flashAnchor.localPosition = flashRest + propCm * .01f;
+        accessoryRest.Apply(movingAccessory, accessoryCm * .01f, accessoryEuler, accessoryScale);
+        spareRest.Apply(spareAccessory, accessoryCm * .01f, accessoryEuler, accessoryScale);
+
+        float contact = pose == BenSongFirstPersonView.Pose.Reload
+            ? Ramp(.09f, .15f, phase) * (1f - Ramp(.71f, .79f, phase)) * actionWeight : 0f;
+        float leaveGrip = pose == BenSongFirstPersonView.Pose.Reload
+            ? Ramp(.02f, .11f, phase) * (1f - Ramp(.79f, .93f, phase)) * actionWeight : 0f;
+        // Both wrists are evaluated from the authored pose on each sample.
+        rightHand.position += prop.TransformDirection(rightHandCm * .01f);
+        leftHand.position += prop.TransformDirection(leftHoldCm * (.01f * (1f - leaveGrip)))
+            + movingAccessory.TransformDirection(leftReloadCm * (.01f * contact));
+    }
+
+    static float Ramp(float start, float end, float phase) =>
+        Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, phase));
 
     public void Release()
     {
         if (graph.IsValid()) graph.Destroy();
+        if (!restCaptured) return;
+        if (prop) prop.localPosition = propRest;
+        if (flashAnchor) flashAnchor.localPosition = flashRest;
+        if (movingAccessory) accessoryRest.Apply(movingAccessory, Vector3.zero, Vector3.zero, 1f);
+        if (spareAccessory) spareRest.Apply(spareAccessory, Vector3.zero, Vector3.zero, 1f);
+        restCaptured = false;
     }
 
     void OnDisable() => Release();

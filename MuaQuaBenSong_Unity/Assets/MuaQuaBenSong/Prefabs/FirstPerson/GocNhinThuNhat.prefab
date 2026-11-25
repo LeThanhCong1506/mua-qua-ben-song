@@ -170,6 +170,8 @@ MonoBehaviour:
   authoredClips: {fileID: 343111904032641058}
   carryPivot: {x: 0.241, y: -0.184, z: 0.319}
   supportPivot: {x: 0.031, y: -0.161, z: 0.438}
+  sprintAngles: {x: 12, y: -25, z: -15}
+  sprintDrop: 0.065
 --- !u!1001 &1050199250740181070
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -247,9 +249,34 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 1315398110071360273, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
   m_PrefabInstance: {fileID: 1050199250740181070}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &2643485786188782727 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -6179920593082882871, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
+  m_PrefabInstance: {fileID: 1050199250740181070}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &4036737533901269954 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -5289950819639880820, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
+  m_PrefabInstance: {fileID: 1050199250740181070}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7380769418580046411 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7565708766817569285, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
+  m_PrefabInstance: {fileID: 1050199250740181070}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8088162902916810216 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -95169426526650970, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
+  m_PrefabInstance: {fileID: 1050199250740181070}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &8497128671046242432 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8897093224900880590, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
+  m_PrefabInstance: {fileID: 1050199250740181070}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8801096901385267921 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8408442227346625183, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
   m_PrefabInstance: {fileID: 1050199250740181070}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &9105673810262902793 stripped
@@ -273,3 +300,15 @@ MonoBehaviour:
   reload: {fileID: -8338763410847069491, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
   fire: {fileID: -3244024128697005172, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
   flashAnchor: {fileID: 2076780906273174367}
+  rightHand: {fileID: 2643485786188782727}
+  leftHand: {fileID: 8088162902916810216}
+  prop: {fileID: 4036737533901269954}
+  movingAccessory: {fileID: 8801096901385267921}
+  spareAccessory: {fileID: 7380769418580046411}
+  propCm: {x: 0.04, y: 5.2, z: -0.05}
+  rightHandCm: {x: 0, y: 0, z: 0}
+  leftHoldCm: {x: 0, y: 0, z: 0}
+  leftReloadCm: {x: 0, y: 0, z: 0}
+  accessoryCm: {x: -0.01, y: 1.9, z: -4.13}
+  accessoryEuler: {x: -1.98, y: 0, z: 0}
+  accessoryScale: 0.8932

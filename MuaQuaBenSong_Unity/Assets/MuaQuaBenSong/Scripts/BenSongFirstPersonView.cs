@@ -16,6 +16,9 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
     [SerializeField] BenSongViewClips authoredClips;
     [SerializeField] Vector3 carryPivot = new Vector3(.241f, -.184f, .319f);
     [SerializeField] Vector3 supportPivot = new Vector3(.031f, -.161f, .438f);
+    [Header("Sprint carry")]
+    [SerializeField] Vector3 sprintAngles = new Vector3(12f, -25f, -15f);
+    [SerializeField, Range(0f, .15f)] float sprintDrop = .065f;
 
     struct RestPose
     {
@@ -42,7 +45,7 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
     Quaternion previousRotation;
     Vector2 turn, sampledKick, interruptedKick;
     Pose current;
-    float elapsed, breath, stride, walkWeight;
+    float elapsed, breath, stride, walkWeight, sprintWeight;
     bool ready, previewing;
     bool UsesClips => authoredClips && authoredClips.IsConfigured;
 
@@ -130,7 +133,7 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
         float rate = UsesClips ? Cycle / authoredClips.HoldSeconds : 1.53f;
         breath = Mathf.Repeat(breath + dt * rate, Cycle);
         float duration = Duration(current);
-        Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn);
+        Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn, sprintWeight);
         if (current == Pose.Hold) return;
         elapsed += dt;
         if (elapsed >= duration) current = Pose.Hold;
@@ -151,14 +154,23 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
         if (dt <= 0f || dt > .25f || travel.sqrMagnitude > cutDistance * cutDistance || forward.z < .69f)
         {
             turn = Vector2.zero;
-            stride = walkWeight = 0f;
+            stride = walkWeight = sprintWeight = 0f;
             return;
         }
 
         float speed = Mathf.Sqrt(travel.x * travel.x + travel.z * travel.z) / dt;
-        float walking = Mathf.Clamp01(speed / 3.5f);
+        float baseSpeed = navigation ? Mathf.Max(.01f, navigation.speed) : 3.5f;
+        float walking = Mathf.Clamp01(speed / baseSpeed);
         walkWeight = Mathf.Lerp(walkWeight, walking, 1f - Mathf.Exp(-8.5f * dt));
-        stride = Mathf.Repeat(stride + Mathf.Min(speed, 5.4f) * 1.72f * dt, Cycle);
+        bool wantsRun = current == Pose.Hold && Application.isFocused && navigation && navigation.isActiveAndEnabled &&
+            Input.GetKey(KeyCode.LeftShift) &&
+            (Input.GetAxisRaw("Horizontal") != 0f || Input.GetAxisRaw("Vertical") != 0f);
+        float targetSprint = wantsRun ? Mathf.InverseLerp(.08f, 1.55f, speed / baseSpeed) : 0f;
+        sprintWeight = Mathf.MoveTowards(sprintWeight, targetSprint,
+            dt * (targetSprint > sprintWeight ? 3.8f : 6.5f));
+        float cadence = Mathf.Lerp(Mathf.Min(speed, 5.4f) * 1.72f,
+            Mathf.Min(speed / baseSpeed, 2.5f) * 4.35f, sprintWeight);
+        stride = Mathf.Repeat(stride + cadence * dt, Cycle);
         var degrees = new Vector2(Mathf.Atan2(forward.x, forward.z),
             -Mathf.Asin(Mathf.Clamp(forward.y, -1f, 1f))) * Mathf.Rad2Deg;
         var turning = Vector2.ClampMagnitude(degrees / (115f * dt), 1f);
@@ -181,6 +193,12 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
             Mathf.Clamp01(walking), Vector2.ClampMagnitude(turning, 1f));
     }
 
+    public void PreviewSprint(float strideCycle, float running)
+    {
+        if (!BeginPreview()) return;
+        Sample(Pose.Hold, 0f, 0f, strideCycle * Cycle, 1f, Vector2.zero, Mathf.Clamp01(running));
+    }
+
     bool BeginPreview()
     {
         if (!ready) CaptureRest();
@@ -200,7 +218,7 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
     {
         transform.GetPositionAndRotation(out previousPosition, out previousRotation);
         current = Pose.Hold;
-        elapsed = breath = stride = walkWeight = 0f;
+        elapsed = breath = stride = walkWeight = sprintWeight = 0f;
         turn = sampledKick = interruptedKick = Vector2.zero;
     }
 
@@ -209,7 +227,8 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
         return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, phase));
     }
 
-    void Sample(Pose pose, float t, float breathing, float step, float walking, Vector2 turning)
+    void Sample(Pose pose, float t, float breathing, float step, float walking, Vector2 turning,
+        float running = 0f)
     {
         // Both hands and the prop ride this one transform throughout hold, walk and turn.
         float inhale = UsesClips ? 0f :
@@ -222,6 +241,14 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
             .002f * inhale - .0025f * lift);
         var angles = new Vector3(.36f * inhale + .48f * lift - 1.35f * turning.y,
             .15f * inhale + .25f * sway - 1.65f * turning.x, -.75f * sway + .72f * turning.x);
+        if (running > 0f)
+        {
+            float carry = Mathf.SmoothStep(0f, 1f, running);
+            float rebound = Mathf.Cos(2f * step + .35f) * walking;
+            offset += carry * new Vector3(.014f + .015f * sway, -sprintDrop + .01f * lift,
+                -.025f - .008f * rebound);
+            angles += carry * (sprintAngles + new Vector3(1.3f * lift, 1.5f * sway, 2.3f * sway));
+        }
         if (UsesClips)
         {
             carryRest.Apply(motion, carryPivot, offset, angles);
