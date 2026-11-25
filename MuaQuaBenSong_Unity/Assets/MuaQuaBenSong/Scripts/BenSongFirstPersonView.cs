@@ -13,6 +13,7 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
     [SerializeField] Transform motion;
     [SerializeField] Transform support;
     [SerializeField] Transform flash;
+    [SerializeField] BenSongViewClips authoredClips;
     [SerializeField] Vector3 carryPivot = new Vector3(.241f, -.184f, .319f);
     [SerializeField] Vector3 supportPivot = new Vector3(.031f, -.161f, .438f);
 
@@ -43,6 +44,15 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
     Pose current;
     float elapsed, breath, stride, walkWeight;
     bool ready, previewing;
+    bool UsesClips => authoredClips && authoredClips.IsConfigured;
+
+    public void ConfigureClips(BenSongViewClips clips)
+    {
+        RestoreRest();
+        authoredClips = clips;
+        CaptureRest();
+        ResetMotion();
+    }
 
     public void Configure(Transform motion, Transform support, Transform flash)
     {
@@ -63,15 +73,16 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
     void OnDisable()
     {
         RestoreRest();
+        if (authoredClips) authoredClips.Release();
         ready = previewing = false;
     }
 
     void CaptureRest()
     {
-        ready = motion && support;
+        ready = motion && (support || UsesClips);
         if (!ready) return;
         carryRest = new RestPose(motion);
-        supportRest = new RestPose(support);
+        if (support) supportRest = new RestPose(support);
         if (flash)
         {
             flashSize = flash.localScale;
@@ -101,7 +112,7 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
         if ((!reload && !fire) || current == Pose.Reload || GUIUtility.hotControl != 0 ||
             (EventSystem.current && EventSystem.current.IsPointerOverGameObject())) return;
 
-        if (reload || current == Pose.Hold || elapsed > FireSeconds * .55f)
+        if (reload || current == Pose.Hold || elapsed > Duration(Pose.Fire) * .55f)
         {
             // Retain the previous frame's visible recoil when a new visual beat interrupts it.
             interruptedKick = current == Pose.Fire ? sampledKick : Vector2.zero;
@@ -116,13 +127,17 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
         float dt = Time.deltaTime;
         TrackCamera(dt);
         if (dt <= 0f) return;
-        breath = Mathf.Repeat(breath + dt * 1.53f, Cycle);
-        float duration = current == Pose.Reload ? ReloadSeconds : FireSeconds;
+        float rate = UsesClips ? Cycle / authoredClips.HoldSeconds : 1.53f;
+        breath = Mathf.Repeat(breath + dt * rate, Cycle);
+        float duration = Duration(current);
         Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn);
         if (current == Pose.Hold) return;
         elapsed += dt;
         if (elapsed >= duration) current = Pose.Hold;
     }
+
+    float Duration(Pose pose) => UsesClips ? authoredClips.Duration(pose)
+        : pose == Pose.Reload ? ReloadSeconds : FireSeconds;
 
     void TrackCamera(float dt)
     {
@@ -197,7 +212,8 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
     void Sample(Pose pose, float t, float breathing, float step, float walking, Vector2 turning)
     {
         // Both hands and the prop ride this one transform throughout hold, walk and turn.
-        float inhale = (Mathf.Sin(breathing) + .18f * Mathf.Sin(2f * breathing)) * (1f - .45f * walking);
+        float inhale = UsesClips ? 0f :
+            (Mathf.Sin(breathing) + .18f * Mathf.Sin(2f * breathing)) * (1f - .45f * walking);
         float sway = Mathf.Sin(step) * walking;
         float lift = (Mathf.Sin(2f * step + .35f) + .22f * Mathf.Sin(4f * step - .2f))
             * (1f + .12f * Mathf.Sin(step)) * walking;
@@ -206,6 +222,15 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
             .002f * inhale - .0025f * lift);
         var angles = new Vector3(.36f * inhale + .48f * lift - 1.35f * turning.y,
             .15f * inhale + .25f * sway - 1.65f * turning.x, -.75f * sway + .72f * turning.x);
+        if (UsesClips)
+        {
+            carryRest.Apply(motion, carryPivot, offset, angles);
+            authoredClips.Sample(pose, t, breathing / Cycle);
+            if (flash && pose == Pose.Fire) flash.position = authoredClips.FlashAnchor.position;
+            // Flash is a visual accent only, synchronized to seconds from the action start.
+            SampleFlash(pose, t * authoredClips.Duration(pose) / FireSeconds);
+            return;
+        }
         var handOffset = Vector3.zero;
         var handAngles = Vector3.zero;
         sampledKick = Vector2.zero;
@@ -236,6 +261,11 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
 
         carryRest.Apply(motion, carryPivot, offset, angles);
         supportRest.Apply(support, supportPivot, handOffset, handAngles);
+        SampleFlash(pose, t);
+    }
+
+    void SampleFlash(Pose pose, float t)
+    {
         if (!flash) return;
         bool lit = pose == Pose.Fire && t < .19f;
         if (flash.gameObject.activeSelf != lit) flash.gameObject.SetActive(lit);

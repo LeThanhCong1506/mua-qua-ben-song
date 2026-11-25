@@ -1,0 +1,246 @@
+"""Combine two licensed, user-provided game-art GLBs.
+
+Run from any directory with Python, numpy, scipy and Pillow. Positional
+arguments are the BURNER rig, Lokeig exterior, and output GLB.
+"""
+
+import argparse
+import copy
+import io
+import json
+from pathlib import Path
+import struct
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "MuaQuaBenSong_SinhCanh/Source"))
+from scene_glb import Scene, matrix_of
+
+
+class Source:
+    def __init__(self, path):
+        with path.open("rb") as file:
+            magic, version, _, size, tag = struct.unpack("<4sIII4s", file.read(20))
+            if (magic, version, tag) != (b"glTF", 2, b"JSON"):
+                raise ValueError(f"Expected a binary glTF 2 file: {path}")
+            self.doc = json.loads(file.read(size))
+            size, tag = struct.unpack("<I4s", file.read(8))
+            if tag != b"BIN\0":
+                raise ValueError("Embedded glTF buffer required")
+            self.data = file.read(size)
+
+    def view(self, index):
+        view = self.doc["bufferViews"][index]
+        start = view.get("byteOffset", 0)
+        return self.data[start:start + view["byteLength"]]
+
+    def values(self, index):
+        accessor = self.doc["accessors"][index]
+        view = self.doc["bufferViews"][accessor["bufferView"]]
+        dtype = np.dtype({5126: "<f4", 5123: "<u2", 5125: "<u4"}[accessor["componentType"]])
+        width = {"VEC3": 3, "VEC4": 4, "VEC2": 2, "SCALAR": 1}[accessor["type"]]
+        return np.ndarray(
+            (accessor["count"], width), dtype=dtype, buffer=self.data,
+            offset=view.get("byteOffset", 0) + accessor.get("byteOffset", 0),
+            strides=(view.get("byteStride", dtype.itemsize * width), dtype.itemsize),
+        )
+
+
+def load_rig(rig, out):
+    src = rig.doc
+    doc = out.d
+    for key in ("nodes", "scenes", "scene", "skins", "animations", "samplers"):
+        doc[key] = copy.deepcopy(src[key])
+    doc["meshes"] = copy.deepcopy(src["meshes"][:2])
+    for node in doc["nodes"]:
+        if node.get("mesh", 0) >= len(doc["meshes"]):
+            del node["mesh"]
+            node.pop("skin", None)
+
+    views = {}
+    accessors = {}
+
+    def copy_accessor(index):
+        if index in accessors:
+            return accessors[index]
+        item = dict(src["accessors"][index])
+        old_view = item["bufferView"]
+        if old_view not in views:
+            source_view = src["bufferViews"][old_view]
+            views[old_view] = out.view(rig.view(old_view), source_view.get("target"))
+            if "byteStride" in source_view:
+                doc["bufferViews"][views[old_view]]["byteStride"] = source_view["byteStride"]
+        item["bufferView"] = views[old_view]
+        accessors[index] = out.insert("accessors", item)
+        return accessors[index]
+
+    for mesh in doc["meshes"]:
+        for primitive in mesh["primitives"]:
+            attrs = primitive["attributes"]
+            attrs.pop("TEXCOORD_1", None)
+            primitive["attributes"] = {k: copy_accessor(v) for k, v in attrs.items()}
+            primitive["indices"] = copy_accessor(primitive["indices"])
+    for skin in doc["skins"]:
+        skin["inverseBindMatrices"] = copy_accessor(skin["inverseBindMatrices"])
+    for clip in doc["animations"]:
+        for sampler in clip["samplers"]:
+            for attr in ("input", "output"):
+                sampler[attr] = copy_accessor(sampler[attr])
+
+
+def olive_sleeve(source, index):
+    material = source.doc["materials"][index]["pbrMetallicRoughness"]
+    texture = source.doc["textures"][material["baseColorTexture"]["index"]]
+    image_view = source.doc["images"][texture["source"]]["bufferView"]
+    image = Image.open(io.BytesIO(source.view(image_view))).convert("RGB")
+    image = image.resize((2048, 2048), Image.Resampling.LANCZOS)
+    mask = Image.new("L", image.size)
+    draw = ImageDraw.Draw(mask)
+    for mesh in source.doc["meshes"]:
+        for prim in mesh["primitives"]:
+            if prim.get("material") != index:
+                continue
+            uv = source.values(prim["attributes"]["TEXCOORD_0"])
+            triangles = source.values(prim["indices"]).reshape(-1, 3)
+            for face in np.rint(uv[triangles] * 2047).astype(int):
+                draw.polygon([tuple(corner) for corner in face], fill=255)
+    # Fill the seam gutters so bilinear filtering cannot leak the old hue.
+    mask = mask.filter(ImageFilter.MaxFilter(13)).filter(ImageFilter.GaussianBlur(1.5))
+    keys = [0, 12, 30, 50, 75, 100, 150, 200, 255]
+    palette = np.array([[0, 0, 0], [12, 13, 9], [33, 36, 26], [55, 61, 41], [84, 91, 65],
+                        [109, 115, 86], [157, 162, 135], [207, 210, 184], [251, 252, 233]])
+    gray = image.convert("L")
+    channels = []
+    for swatches in palette.T:
+        lut = np.interp(np.arange(256), keys, swatches).round().astype(int)
+        channels.append(gray.point(lut.tolist()))
+    image.paste(Image.merge("RGB", channels), mask=mask)
+    encoded = io.BytesIO()
+    image.save(encoded, "JPEG", quality=96, subsampling=0, optimize=True)
+    return encoded.getvalue()
+
+
+def copy_material(out, source, index, name, sleeve=None):
+    material = copy.deepcopy(source.doc["materials"][index])
+    material["name"] = name
+    slots = [
+        (material["pbrMetallicRoughness"], "baseColorTexture", "Color"),
+        (material["pbrMetallicRoughness"], "metallicRoughnessTexture", "Surface"),
+        (material, "normalTexture", "Normal"),
+    ]
+    for owner, key, semantic in slots:
+        texture = source.doc["textures"][owner[key]["index"]]
+        image = source.doc["images"][texture["source"]]
+        if sleeve is not None and semantic == "Color":
+            file = sleeve
+            mime = "image/jpeg"
+        else:
+            bitmap = Image.open(io.BytesIO(source.view(image["bufferView"]))).convert("RGB")
+            bitmap.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
+            encoded = io.BytesIO()
+            if semantic == "Normal":
+                bitmap.save(encoded, "PNG", compress_level=5)
+                mime = "image/png"
+            else:
+                bitmap.save(encoded, "JPEG", quality=94, subsampling=0)
+                mime = "image/jpeg"
+            file = encoded.getvalue()
+        owner[key]["index"] = out.texture(f"{name}_{semantic}", file, mime)
+    return out.insert("materials", material)
+
+
+def merge_group(out, exterior, material_index, name, items):
+    streams = {key: [] for key in ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0")}
+    triangles = []
+    count = 0
+    for mesh, local in items:
+        linear = local[:3, :3]
+        winding = np.sign(np.linalg.det(linear))
+        for primitive in mesh["primitives"]:
+            attr = primitive["attributes"]
+            pos = exterior.values(attr["POSITION"]) @ linear.T + local[:3, 3]
+            normal = exterior.values(attr["NORMAL"]) @ np.linalg.inv(linear)
+            normal /= np.maximum(1e-12, np.linalg.norm(normal, axis=1, keepdims=True))
+            tangent = exterior.values(attr["TANGENT"])
+            tangent_xyz = tangent[:, :3] @ linear.T
+            tangent_xyz -= normal * (tangent_xyz * normal).sum(1, keepdims=True)
+            tangent_xyz /= np.maximum(1e-12, np.linalg.norm(tangent_xyz, axis=1, keepdims=True))
+            streams["POSITION"].append(pos)
+            streams["NORMAL"].append(normal)
+            streams["TANGENT"].append(np.column_stack((tangent_xyz, tangent[:, 3] * winding)))
+            streams["TEXCOORD_0"].append(exterior.values(attr["TEXCOORD_0"]))
+            faces = exterior.values(primitive["indices"]).astype("uint32").reshape(-1, 3)
+            if winding < 0:
+                faces = faces[:, [0, 2, 1]]
+            triangles.append(faces + count)
+            count += len(pos)
+    kinds = {"POSITION": "VEC3", "NORMAL": "VEC3", "TANGENT": "VEC4", "TEXCOORD_0": "VEC2"}
+    attrs = {k: out.accessor(np.concatenate(v), kinds[k], bounds=(k == "POSITION"))
+             for k, v in streams.items()}
+    indices = out.accessor(np.concatenate(triangles).ravel(), "SCALAR", 5123 if count < 65536 else 5125)
+    return out.insert("meshes", {"name": name, "primitives": [
+        {"attributes": attrs, "indices": indices, "material": material_index}]})
+
+
+def attach_exterior(out, exterior, material_index):
+    doc = out.d
+    source = exterior.doc
+    # Fixed artist-space placement matched against the source silhouette.
+    basis = np.array([[0., 0., -1.], [1., 0., 0.], [0., -1., 0.]])
+    mount = np.eye(4)
+    mount[:3, :3] = 0.46 * basis
+    mount[:3, 3] = np.array([0., -0.035, -0.026]) - mount[:3, :3] @ [4.39, 0.224, 0.38]
+    socket = next(n for n in doc["nodes"] if n.get("name") == "Bone_043")
+    accessory = next(n for n in doc["nodes"] if n.get("name") == "carg_044")
+    alternate = next(n for n in doc["nodes"] if n.get("name") == "carg2_048")
+    socket_to_accessory = np.linalg.inv(matrix_of(accessory))
+    shell, movable = [], []
+    stack = [(i, mount) for i in source["scenes"][source["scene"]]["nodes"]]
+    while stack:
+        index, parent = stack.pop()
+        node = source["nodes"][index]
+        world = parent @ matrix_of(node)
+        stack.extend((child, world) for child in node.get("children", []))
+        if "mesh" not in node:
+            continue
+        mesh = source["meshes"][node["mesh"]]
+        if mesh["name"].startswith("bm_magazine"):
+            movable.append((mesh, socket_to_accessory @ world))
+        else:
+            shell.append((mesh, world))
+    shell_id = merge_group(out, exterior, material_index, "LokeigExterior", shell)
+    moving_id = merge_group(out, exterior, material_index, "LokeigAccessory", movable)
+    socket["children"].append(out.insert("nodes", {"name": "LokeigExterior", "mesh": shell_id}))
+    socket["children"].append(out.insert("nodes", {"name": "FlashAnchor", "translation": [0, .539, -.0283]}))
+    # The donor has two identical skinned instances with identical bind-local
+    # geometry. Their original animated bones handle visibility and placement.
+    for parent, name in ((accessory, "LokeigAccessory"), (alternate, "LokeigAccessoryAlternate")):
+        parent.setdefault("children", []).append(out.insert("nodes", {"name": name, "mesh": moving_id}))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for arg in ("rig", "exterior", "output"):
+        parser.add_argument(arg, type=Path)
+    args = parser.parse_args()
+    rig, exterior = Source(args.rig), Source(args.exterior)
+    if rig.doc["meshes"][1]["name"] != "Ch08_Hoodie_Ch08_body1_0" or len(exterior.doc["meshes"]) != 65:
+        raise ValueError("Unexpected source models for this art assembly")
+    out = Scene()
+    load_rig(rig, out)
+    for index, name in enumerate(("BurnerSkin", "BurnerOliveSleeve")):
+        copy_material(out, rig, index, name, olive_sleeve(rig, index) if index == 1 else None)
+    material = copy_material(out, exterior, 0, "LokeigSurface")
+    attach_exterior(out, exterior, material)
+    out.d["asset"] = copy.deepcopy(rig.doc["asset"])
+    out.d["asset"]["extras"] = {"credits": [
+        rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
+        "changes": "Olive sleeve color; resized textures; replaced visual exterior."}
+    out.d["extensionsUsed"] = ["KHR_materials_specular"]
+    out.save(args.output)
+
+
+if __name__ == "__main__":
+    main()
