@@ -15,7 +15,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from first_person_cloth import detail_cloth
-from first_person_skin import bridge_wrists, detail_skin
+from first_person_skin import bridge_wrists, detail_skin, skin_tone_mask
 from roll_first_person_sleeves import forearm_wrist_rings, roll_sleeves
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "MuaQuaBenSong_SinhCanh/Source"))
@@ -233,9 +233,10 @@ def main():
     load_rig(rig, out)
     roll_sleeves(rig, out)
     wrists = forearm_wrist_rings(rig)
+    wrist_mask = skin_tone_mask(rig, (2048, 2048))
 
     def skin_atlas(bitmap, semantic):
-        return bridge_wrists(detail_skin(bitmap, semantic), wrists)
+        return bridge_wrists(detail_skin(bitmap, semantic, wrist_mask), wrists)
 
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)
     copy_material(out, rig, 1, "BurnerOliveSleeve", color=olive_sleeve(rig, 1), detail=detail_cloth)
@@ -244,7 +245,7 @@ def main():
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
-        "changes": "Rolled olive cuffs, extended forearm mesh and refined skin and cloth textures; replaced visual exterior."}
+        "changes": "Rolled olive cuffs, extended forearm mesh, matched skin tones across the wrist and refined cloth textures; replaced visual exterior."}
     out.d["extensionsUsed"] = ["KHR_materials_specular"]
     out.save(args.output)
 

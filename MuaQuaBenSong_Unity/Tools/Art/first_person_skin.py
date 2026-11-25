@@ -79,17 +79,17 @@ def _forearm(width, height):
 
     hair = _hair(width, height)
     shade = 5 * blotch + 2.5 * mids + 1.25 * grain - 3.4 * pores - 6.3 * freckles - 7.5 * folds
-    # The original wrists have darker baked shading than the exposed arm.
-    warm = _smooth(v / .33)
-    base = np.array([123, 94, 77], dtype="f4")
-    color = (base + warm[..., None] * [18, 14, 11] + shade[..., None]
+    # Bare skin continues from the palm. Sleeve occlusion belongs to scene lighting.
+    wrist = 1 - _smooth(v / .30)
+    base = np.array([145, 111, 91], dtype="f4")
+    color = (base + wrist[..., None] * [1.5, 1.0, 1.0] + shade[..., None] * (1 - .32 * wrist[..., None])
              + dorsal[..., None] * [3, 1, .5] + blotch[..., None] * [1.4, -.7, -1.2]
              + vessels[..., None] * [-6.2, -2.0, .8] - hair[..., None] * [36, 29, 23])
     rough = 172 + 4.5 * blotch + 4 * skin + 10 * pores + 5 * folds - 4 * hair
     surface = np.full((height, width, 3), 255, dtype="uint8")
     surface[:, :, 1] = np.rint(rough).astype("uint8")
 
-    relief = -.82 * pores + .19 * grain - 1.9 * folds + 1.7 * vessels - .18 * freckles
+    relief = -.82 * pores + .19 * grain - 1.25 * folds + 1.7 * vessels - .18 * freckles
     # Match slopes at different output resolutions. The transverse slope wraps around the tube.
     dx = (np.roll(relief, -1, axis=1) - np.roll(relief, 1, axis=1)) * (.5 * width / 1720)
     dy = np.gradient(relief, axis=0) * (height / 900)
@@ -102,12 +102,51 @@ def _encode_normals(x, y):
     return _rgb(np.stack((x * unit, y * unit, unit), axis=-1) * 127.5 + 127.5)
 
 
-def _existing_hands(bitmap, semantic):
+@lru_cache(maxsize=1)
+def skin_tone_mask(source, size):
+    """Project the old cuff's influence onto both UV islands of each original hand."""
+    from roll_first_person_sleeves import ring_data
+
+    attributes, faces, sides = ring_data(source)
+    xyz = attributes["POSITION"]
+    w, h = size
+    uv = attributes["TEXCOORD_0"] * np.array([w - 1, h - 1])
+    mask = np.zeros((h, w), dtype="f4")
+    for rig in sides.values():
+        wrist = rig["wrist"]
+        depth = ((xyz - wrist) @ rig["direction"]) / rig["length"]
+        weights = 1 - _smooth((depth - .025) / .26)
+        for face in faces[(xyz[faces[:, 0], 0] * wrist[0] > 0) & (weights[faces].max(axis=1) > .001)]:
+            pts = uv[face]
+            x0, y0 = np.maximum(0, np.floor(pts.min(axis=0)).astype(int))
+            x1, y1 = np.minimum([w - 1, h - 1], np.ceil(pts.max(axis=0)).astype(int))
+            a, b, c = pts
+            ab, ac = b - a, c - a
+            det = ab[0] * ac[1] - ab[1] * ac[0]
+            if abs(det) < 1e-7:
+                continue
+            yy, xx = np.ogrid[y0:y1 + 1, x0:x1 + 1]
+            bx = ((xx - a[0]) * ac[1] - (yy - a[1]) * ac[0]) / det
+            cx = (ab[0] * (yy - a[1]) - ab[1] * (xx - a[0])) / det
+            inside = (bx >= -.001) & (cx >= -.001) & (bx + cx <= 1.001)
+            t = weights[face]
+            field = t[0] + bx * (t[1] - t[0]) + cx * (t[2] - t[0])
+            tile = mask[y0:y1 + 1, x0:x1 + 1]
+            np.maximum(tile, np.where(inside, field, 0.), out=tile)
+    # Dilation gives the retouched UVs the same color in their bilinear and mip gutters.
+    guard = max(1, round(w / 500))
+    raster = Image.fromarray(np.uint8(np.rint(mask.clip(0, 1) * 255)))
+    return raster.filter(ImageFilter.MaxFilter(2 * guard + 1)).filter(ImageFilter.GaussianBlur(guard / 3))
+
+
+def _existing_hands(bitmap, semantic, wrist_mask):
     """Apply fine relief over the original scan, including its existing nail and crease detail."""
     width, height = bitmap.size
     y0, y1 = round(.55 * height), round(.875 * height)
     original = bitmap.crop((0, y0, width, y1))
     pixels = np.asarray(original, dtype="f4")
+    weight = (np.asarray(wrist_mask.crop((0, y0, width, y1)), dtype="f4") / 255.
+              if wrist_mask is not None else np.zeros((y1 - y0, width), dtype="f4"))
     fine = _noise(width, y1 - y0, 530, 165, 812)
     pores = np.clip((-fine - .36) * 1.8, 0, 1) ** 2
     if semantic == "Color":
@@ -115,9 +154,14 @@ def _existing_hands(bitmap, semantic):
         grey = np.asarray(original.convert("L"), dtype="f4")
         broad = np.asarray(original.convert("L").filter(ImageFilter.GaussianBlur(max(1., width / 390))), dtype="f4")
         delta = .105 * np.clip(grey - broad, -38, 38) + .85 * fine - 2.1 * pores
-        edited = _rgb(pixels + delta[..., None])
+        # Remove the old sleeve's baked shadow in low frequencies. Soften the abrupt baked
+        # line on its UV border without desaturating fingers, nails or the rest of the palm.
+        broad_rgb = np.asarray(original.filter(ImageFilter.GaussianBlur(max(1., width / 620))), dtype="f4")
+        residual = np.clip(pixels - broad_rgb, -7, 7)
+        uncovered = np.array([149, 114, 94], dtype="f4") + .12 * (broad_rgb - [149, 114, 94]) + .70 * residual
+        edited = _rgb(pixels + weight[..., None] * (uncovered - pixels) + delta[..., None])
     elif semantic == "Surface":
-        pixels[..., 1] += 3 * fine + 7 * pores
+        pixels[..., 1] += weight * .78 * (172 - pixels[..., 1]) + 3 * fine + 7 * pores
         edited = _rgb(pixels)
     else:
         nx, ny, nz = (pixels / 127.5 - 1).transpose(2, 0, 1)
@@ -125,11 +169,13 @@ def _existing_hands(bitmap, semantic):
         dy, dx = np.gradient(relief)
         slope = max(.125, width / 2048)
         nz = np.maximum(.18, nz)
-        edited = _encode_normals(nx / nz - slope * dx, ny / nz - slope * dy)
+        # Low-frequency shading from the former cuff faces no longer corresponds to this wrist.
+        retention = 1 - .73 * weight
+        edited = _encode_normals(retention * nx / nz - slope * dx, retention * ny / nz - slope * dy)
     bitmap.paste(edited, (0, y0))
 
 
-def detail_skin(bitmap, semantic):
+def detail_skin(bitmap, semantic, wrist_mask=None):
     """Return a detailed RGB atlas for the Color, Surface or Normal slot of the skin material."""
     if semantic not in ("Color", "Surface", "Normal"):
         raise ValueError(f"Unknown skin texture semantic {semantic!r}")
@@ -143,7 +189,7 @@ def detail_skin(bitmap, semantic):
     guarded = np.pad(tile, ((0, 0), (margin, margin + 1), (0, 0)), mode="wrap")
     guarded = np.pad(guarded, ((margin, margin), (0, 0), (0, 0)), mode="edge")
     result.paste(Image.fromarray(guarded), (x0 - margin, y0 - margin))
-    _existing_hands(result, semantic)
+    _existing_hands(result, semantic, wrist_mask)
     return result
 
 

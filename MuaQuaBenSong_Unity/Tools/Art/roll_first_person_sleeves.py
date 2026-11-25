@@ -4,7 +4,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 # Longitudinal positions are fractions of elbow-to-wrist length.
-ROLL_SHIFT = .27
+ROLL_SHIFT = .38
 
 
 def unit(vectors):
