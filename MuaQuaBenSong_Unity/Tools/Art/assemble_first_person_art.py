@@ -14,6 +14,9 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from first_person_cloth import detail_cloth
+from first_person_skin import bridge_wrists, detail_skin
+from roll_first_person_sleeves import forearm_wrist_rings, roll_sleeves
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "MuaQuaBenSong_SinhCanh/Source"))
 from scene_glb import Scene, matrix_of
@@ -117,12 +120,10 @@ def olive_sleeve(source, index):
         lut = np.interp(np.arange(256), keys, swatches).round().astype(int)
         channels.append(gray.point(lut.tolist()))
     image.paste(Image.merge("RGB", channels), mask=mask)
-    encoded = io.BytesIO()
-    image.save(encoded, "JPEG", quality=96, subsampling=0, optimize=True)
-    return encoded.getvalue()
+    return image
 
 
-def copy_material(out, source, index, name, sleeve=None):
+def copy_material(out, source, index, name, color=None, detail=None):
     material = copy.deepcopy(source.doc["materials"][index])
     material["name"] = name
     slots = [
@@ -133,21 +134,21 @@ def copy_material(out, source, index, name, sleeve=None):
     for owner, key, semantic in slots:
         texture = source.doc["textures"][owner[key]["index"]]
         image = source.doc["images"][texture["source"]]
-        if sleeve is not None and semantic == "Color":
-            file = sleeve
-            mime = "image/jpeg"
+        if color is not None and semantic == "Color":
+            bitmap = color
         else:
             bitmap = Image.open(io.BytesIO(source.view(image["bufferView"]))).convert("RGB")
             bitmap.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
-            encoded = io.BytesIO()
-            if semantic == "Normal":
-                bitmap.save(encoded, "PNG", compress_level=5)
-                mime = "image/png"
-            else:
-                bitmap.save(encoded, "JPEG", quality=94, subsampling=0)
-                mime = "image/jpeg"
-            file = encoded.getvalue()
-        owner[key]["index"] = out.texture(f"{name}_{semantic}", file, mime)
+        if detail is not None:
+            bitmap = detail(bitmap, semantic)
+        encoded = io.BytesIO()
+        if semantic == "Normal":
+            bitmap.save(encoded, "PNG", compress_level=5)
+            mime = "image/png"
+        else:
+            bitmap.save(encoded, "JPEG", quality=94, subsampling=0)
+            mime = "image/jpeg"
+        owner[key]["index"] = out.texture(f"{name}_{semantic}", encoded.getvalue(), mime)
     return out.insert("materials", material)
 
 
@@ -230,14 +231,20 @@ def main():
         raise ValueError("Unexpected source models for this art assembly")
     out = Scene()
     load_rig(rig, out)
-    for index, name in enumerate(("BurnerSkin", "BurnerOliveSleeve")):
-        copy_material(out, rig, index, name, olive_sleeve(rig, index) if index == 1 else None)
+    roll_sleeves(rig, out)
+    wrists = forearm_wrist_rings(rig)
+
+    def skin_atlas(bitmap, semantic):
+        return bridge_wrists(detail_skin(bitmap, semantic), wrists)
+
+    copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)
+    copy_material(out, rig, 1, "BurnerOliveSleeve", color=olive_sleeve(rig, 1), detail=detail_cloth)
     material = copy_material(out, exterior, 0, "LokeigSurface")
     attach_exterior(out, exterior, material)
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
-        "changes": "Olive sleeve color; resized textures; replaced visual exterior."}
+        "changes": "Rolled olive cuffs, extended forearm mesh and refined skin and cloth textures; replaced visual exterior."}
     out.d["extensionsUsed"] = ["KHR_materials_specular"]
     out.save(args.output)
 
