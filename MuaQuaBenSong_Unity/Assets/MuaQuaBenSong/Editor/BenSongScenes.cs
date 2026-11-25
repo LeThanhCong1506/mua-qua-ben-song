@@ -16,6 +16,7 @@ public static class BenSongScenes
     const string Root = "Assets/MuaQuaBenSong";
     public const string Riverside = Root + "/Scenes/BenSong.unity";
     public const string Cast = Root + "/Scenes/NhanVat.unity";
+    public const string FirstPersonPrefab = Root + "/Prefabs/FirstPerson/GocNhinThuNhat.prefab";
     const string Profile = Root + "/Lighting/ChieuSauMua.asset";
     [Serializable] class Layout { public Group[] groups; public View[] cameras; }
     [Serializable] class Group { public string name, asset; public Pose[] poses; }
@@ -278,6 +279,7 @@ public static class BenSongScenes
         OilLight("Đèn đầu bến",new Vector3(-2.91f,1.227f,9.91f),BenSongLampEffects.JettyLumens,water);
         var views = GroupObject("Góc nhìn").transform;
         var navigation = camera.gameObject.AddComponent<XemBenSong>();
+        Instance(FirstPersonPrefab, camera.transform);
         navigation.viewpoints = layout.cameras.Select(v => {
             var t = GroupObject(v.name, views).transform;
             t.position = v.eye;
@@ -378,7 +380,7 @@ public static class BenSongScenes
         foreach (var p in Directory.GetFiles(Root+"/Art","*.glb",SearchOption.AllDirectories).OrderBy(x => x))
         {
             string path = p.Replace('\\','/');
-            if (!path.Contains("/LOD/")) BuildPrefab(path);
+            if (!path.Contains("/LOD/") && !path.Contains("/Art/FirstPerson/")) BuildPrefab(path);
         }
         var profile = LightingProfile();
         SaveCast(profile);
