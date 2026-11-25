@@ -94,7 +94,7 @@ Transform:
   m_GameObject: {fileID: 3002466696186629821}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.0412, y: -0.0407, z: 0.969}
+  m_LocalPosition: {x: 0.07716, y: -0.05208, z: 0.76525}
   m_LocalScale: {x: 0.15, y: 0.15, z: 0.15}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -201,8 +201,8 @@ MonoBehaviour:
   motion: {fileID: 2323699253752725614}
   support: {fileID: 2074258859434383990}
   flash: {fileID: 5464892102003712633}
-  carryPivot: {x: 0.282, y: -0.151, z: 0.421}
-  supportPivot: {x: 0.05, y: -0.126, z: 0.663}
+  carryPivot: {x: 0.241, y: -0.184, z: 0.319}
+  supportPivot: {x: 0.031, y: -0.161, z: 0.438}
 --- !u!1001 &3364188524058687450
 PrefabInstance:
   m_ObjectHideFlags: 0
