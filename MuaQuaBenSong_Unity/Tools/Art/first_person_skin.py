@@ -30,6 +30,46 @@ def _smooth(t):
     return t * t * (3 - 2 * t)
 
 
+def _forearm_anatomy(u, v):
+    """Tendon ridges and subcutaneous vessels on the wrist-to-cuff UV cylinder."""
+    def ridge(path, breadth):
+        distance = (u - path + .5) % 1.0 - .5
+        return np.exp(-(distance / breadth) ** 2)
+
+    # Match the two extensor ridges and single flexor modeled into the wrist.
+    # Their edges soften as each cord disappears into the forearm muscle.
+    distal = _smooth((v - .036) / .13) * _smooth((.80 - v) / .38)
+    tendons = distal * (
+        3.5 * ridge(.41 - .05 * v, .022 + .020 * v) +
+        2.9 * ridge(.59 + .07 * v, .020 + .024 * v) +
+        5.0 * ridge(.10 + .025 * v, .022 + .022 * v))
+
+    def vein(path, breadth, fork, fork_width, fade, fork_fade):
+        # A tributary tapers into the same ridge, so the join never doubles in height.
+        main = fade * ridge(path, breadth)
+        side = fork_fade * ridge(fork, fork_width)
+        height = np.maximum(main, side)
+        color = np.maximum(fade * ridge(path, breadth * 1.55),
+                           fork_fade * ridge(fork, fork_width * 1.55))
+        return height, color
+
+    # The palmar-side networks sit on the flanks of the flexor. One crosses
+    # the UV seam, whose texture coordinates meet on the underside of the arm.
+    near = .206 - .061 * np.sin(np.pi * v) + .013 * np.sin(9.6 * v)
+    far = .908 + .105 * _smooth((v - .08) / .72) - .011 * np.sin(11.0 * v)
+    near_fork = 1 - _smooth((v - .14) / .35)
+    far_fork = 1 - _smooth((v - .25) / .31)
+    near_height, near_color = vein(
+        near, .011 + .004 * v, near + .074 * near_fork, .008 + .003 * v,
+        _smooth((v - .060) / .13) * _smooth((.98 - v) / .23),
+        .67 * _smooth((v - .15) / .15) * _smooth((.55 - v) / .16))
+    far_height, far_color = vein(
+        far, .012 + .003 * v, far - .065 * far_fork, .008 + .003 * v,
+        _smooth((v - .075) / .18) * _smooth((1.03 - v) / .21),
+        .60 * _smooth((v - .22) / .16) * _smooth((.63 - v) / .15))
+    return tendons + 4.3 * near_height + 3.9 * far_height, np.maximum(near_color, far_color)
+
+
 def _hair(width, height):
     rng = np.random.default_rng(19137)
     coat = Image.new("L", (width, height))
@@ -75,17 +115,10 @@ def _forearm(width, height):
     skin_lines = np.clip(.35 - np.abs(texture + .23 * mids), 0, .35) / .35
     skin_lines *= np.clip(-.1 - mids, 0, .8) * (.28 + .72 * dorsal)
 
-    vessels = np.zeros((height, width), dtype="f4")
-    for center, phase, width_uv, lower, upper in [
-        (.31, 1.2, .009, -.14, .76), (.64, 3.2, .006, .08, 1.20),
-        (.36, 2.1, .004, .33, .83),
-    ]:
-        branch = center + .032 * np.sin(5.1 * v + phase) + .011 * np.sin(13.2 * v + phase)
-        end_fade = _smooth((v - lower) / .19) * _smooth((upper - v) / .23)
-        vessels += np.exp(-((u - branch) / width_uv) ** 2) * end_fade
+    anatomy, vessel_tint = _forearm_anatomy(u, v)
 
     # Broken transverse folds are confined to the inner wrist.
-    folds = np.zeros_like(vessels)
+    folds = np.zeros_like(anatomy)
     inner = (1 - dorsal) ** 2
     for center, width_uv, phase in [(.092, .0022, .3), (.158, .0018, 2.5), (.235, .0014, 3.6)]:
         line = center + .026 * np.cos(2 * np.pi * u + phase) + .006 * np.sin(6 * np.pi * u)
@@ -99,7 +132,7 @@ def _forearm(width, height):
     base = np.array([145, 111, 91], dtype="f4")
     color = (base + wrist[..., None] * [1.5, 1.0, 1.0] + shade[..., None] * (1 - .32 * wrist[..., None])
              + dorsal[..., None] * [3, 1, .5] + blotch[..., None] * [1.4, -.7, -1.2]
-             + vessels[..., None] * [-7, -2, 1.2] + pigment[..., None] * [-11, -13, -11]
+             + vessel_tint[..., None] * [-3.1, -.85, .55] + pigment[..., None] * [-11, -13, -11]
              - hair[..., None] * [46, 37, 29] - roots[..., None] * [13, 14, 12])
     rough = 173 + 5.5 * blotch + 4.5 * mids + 5 * skin + 11 * pores + 6 * folds + 6 * skin_lines - 4 * hair
     surface = np.full((height, width, 3), 255, dtype="uint8")
@@ -113,7 +146,7 @@ def _forearm(width, height):
     surface[:, :, 0] = np.rint(255 - np.minimum(76, cavity)).astype("uint8")
     surface[:, :, 1] = np.rint(rough).astype("uint8")
 
-    relief = (-.90 * pores + .19 * grain - 1.35 * folds + 2.2 * vessels - .22 * freckles
+    relief = (-.90 * pores + .19 * grain - 1.35 * folds + anatomy - .22 * freckles
               - 1.38 * skin_lines - .85 * roots + .70 * mids)
     # Match slopes at different output resolutions. The transverse slope wraps around the tube.
     dx = (np.roll(relief, -1, axis=1) - np.roll(relief, 1, axis=1)) * (.5 * width / 1720)

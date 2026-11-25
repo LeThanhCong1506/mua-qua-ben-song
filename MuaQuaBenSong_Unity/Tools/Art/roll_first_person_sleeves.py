@@ -226,6 +226,8 @@ def build_side(body, cloth, hands, garment, garment_faces, rig, left):
     base = wrist.mean(axis=0)
     ang = a + rig["start_angle"]
     cv, sv = -np.cos(ang), np.sin(ang)
+    circumference = a / (2*np.pi)
+    outward = np.outer(cv,up) + np.outer(sv,across)
     rows, skin_weights, uvs, centers = [], [], [], []
     stations = [0.,.065,.065,.13,.22,.34,.46,.59,.72,.84,.94,1.]
     for i, t in enumerate(stations):
@@ -239,6 +241,18 @@ def build_side(body, cloth, hands, garment, garment_faces, rig, left):
         target = np.outer(cv*top_axis,up)+np.outer(sv*side_axis,across)
         radial = (1-broad)*(wrist-base) + broad*target
         radial += np.outer(sv,across)*(.0016*np.sin(np.pi*t))
+        # Keep the authored wrist opening exact and bring the exposed muscle
+        # bellies closer to the relatively narrow bony section of the wrist.
+        radial *= 1 - .216*(1-np.exp(-4*t))
+        # Two extensor ridges diverge proximally. The smaller flexor on the
+        # inside faces the camera in a relaxed pose. Relief fades into both ends.
+        envelope = (1-np.exp(-(t/.11)**2))*np.exp(-((t-.32)/.31)**2)
+        ridges = np.zeros_like(circumference)
+        for path,width,height in ((.41-.05*t,.042,.00115), (.59+.07*t,.048,.00095),
+                                  (.10+.025*t,.055,.00105)):
+            offset = (circumference-path+.5) % 1 - .5
+            ridges += height*np.exp(-(offset/width)**2)
+        radial += outward*(envelope*ridges)[:,None]
         # The covered end disappears inside the rolled fabric. Taper there
         # so a sharply flexing elbow cannot push bare skin through the fold.
         underfold = np.clip((t-.795)/.205,0.,1.)
@@ -258,6 +272,11 @@ def build_side(body, cloth, hands, garment, garment_faces, rig, left):
         v = start_v + .012*t/.065 if i<2 else .075 + (.49-.075)*(t-.065)/.935
         uvs.append(np.column_stack((.08+.84*u, np.full_like(u,v))))
     add_loft(body, rows, skin_weights, uvs, centers, skip=(1,), wrist_normals=np.array(boundary_normals))
+    # Capture a hidden cross-section just past the cuff's inner turn. This
+    # lets the inside tuck against the sized arm while the visible roll keeps
+    # its authored outer width and placement.
+    throat = .5*(rows[-2]+rows[-1])
+    throat_center = throat.mean(axis=0)
 
     # Cross-sections of the authored garment produce a contour following the
     # existing elbow and its asymmetry instead of an ideal cylinder.
@@ -267,6 +286,8 @@ def build_side(body, cloth, hands, garment, garment_faces, rig, left):
     count = 64
     angles = np.arange(count)*2*np.pi/count
     radial_dirs = np.outer(-np.cos(angles),up) + np.outer(np.sin(angles),across)
+    throat_ring = np.column_stack([np.interp(angles, ang, throat[:,k], period=2*np.pi) for k in range(3)])
+    throat_ring = throat_center + .93*(throat_ring-throat_center)
 
     def cross_section(t):
         a, b = edges.T
@@ -290,6 +311,10 @@ def build_side(body, cloth, hands, garment, garment_faces, rig, left):
         uneven = .0019*np.sin(angles+v*1.2) + .00115*np.sin(2*angles-.8+v*.5)
         r = cross_section(t) + radius + .00065*np.sin(3*angles+v*2)
         ring = center + radial_dirs*r[:,None]+np.outer(uneven,D)
+        if i >= len(profile)-3:
+            tuck = (.12,.50,1.)[i-(len(profile)-3)]
+            ring = (1-tuck)*ring + tuck*throat_ring
+            center = (1-tuck)*center + tuck*throat_center
         centers.append(center)
         rows.append(ring)
         cuff_weights.append([sample_weights(point) for point in ring])
