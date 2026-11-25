@@ -129,6 +129,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1745771477120631968}
   - component: {fileID: 2376806337385524759}
+  - component: {fileID: 5311451834083749045}
   m_Layer: 0
   m_Name: GocNhinThuNhat
   m_TagString: Untagged
@@ -172,6 +173,19 @@ MonoBehaviour:
   supportPivot: {x: 0.031, y: -0.161, z: 0.438}
   sprintAngles: {x: 12, y: -25, z: -15}
   sprintDrop: 0.065
+--- !u!114 &5311451834083749045
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3924000966264383354}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 124b6721e622ff64f9c62b6844576b61, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  skyBounce: 0.9
 --- !u!1001 &1050199250740181070
 PrefabInstance:
   m_ObjectHideFlags: 0

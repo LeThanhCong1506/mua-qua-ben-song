@@ -103,6 +103,14 @@ def _forearm(width, height):
              - hair[..., None] * [46, 37, 29] - roots[..., None] * [13, 14, 12])
     rough = 173 + 5.5 * blotch + 4.5 * mids + 5 * skin + 11 * pores + 6 * folds + 6 * skin_lines - 4 * hair
     surface = np.full((height, width, 3), 255, dtype="uint8")
+    # The covered end is physically inside the roll. Attenuate only indirect
+    # light in this narrow region; the exposed wrist has no former-cuff band.
+    from roll_first_person_sleeves import ROLL_SHIFT
+    roll_boundary = (.913 - (.292 + ROLL_SHIFT)) / (.913 - (.235 + ROLL_SHIFT))
+    roll_boundary += .016 * np.sin(2*np.pi*u) + .009 * np.sin(4*np.pi*u)
+    under_roll = _smooth((v - roll_boundary + .035) / .135)
+    cavity = 48*under_roll + 28*folds + 8*skin_lines + 2.5*pores + 3*roots
+    surface[:, :, 0] = np.rint(255 - np.minimum(76, cavity)).astype("uint8")
     surface[:, :, 1] = np.rint(rough).astype("uint8")
 
     relief = (-.90 * pores + .19 * grain - 1.35 * folds + 2.2 * vessels - .22 * freckles
@@ -172,6 +180,48 @@ def _joint_folds(source, xyz, faces, uv, size):
     return np.asarray(image.filter(ImageFilter.GaussianBlur(max(.45, size[0]/3000))), dtype="f4") / 255.
 
 
+def _local_hand_occlusion(xyz, normals, faces):
+    """Cosine-weighted near-field visibility measured on the character's hand mesh."""
+    from scipy.spatial import cKDTree
+    from roll_first_person_sleeves import unit
+
+    # Weld UV seams for consistent normals, then cast from a small surface offset.
+    points, lookup = np.unique(xyz.round(6), axis=0, return_inverse=True)
+    smooth = np.zeros_like(points)
+    np.add.at(smooth, lookup, normals)
+    smooth = unit(smooth)
+    triangles = xyz[faces]
+    a, b, c = triangles.transpose(1, 0, 2)
+    e1, e2 = b - a, c - a
+    centers = triangles.mean(axis=1)
+    radius = np.linalg.norm(triangles-centers[:,None], axis=2).max()
+    reach = .009
+    nearby = cKDTree(centers).query_ball_point(points, reach + radius + .0003)
+    sample = np.arange(24) + .5
+    disk = np.sqrt(sample / len(sample))
+    phi = sample * 2.39996323
+    directions = np.column_stack((disk*np.cos(phi), disk*np.sin(phi), np.sqrt(1 - disk*disk)))
+    sky_blocked = np.zeros(len(points), dtype="f4")
+    for i, (point, n, candidates) in enumerate(zip(points, smooth, nearby)):
+        if not candidates:
+            continue
+        ref = [0,1,0] if abs(n[1]) < .9 else [1,0,0]
+        tangent = unit(np.cross(n, ref))
+        rays = directions @ np.array([tangent, np.cross(n,tangent), n])
+        cross = np.cross(rays[:,None], e2[candidates])
+        det = np.einsum("rfj,fj->rf", cross, e1[candidates])
+        det = np.where(abs(det)>1e-10, det, np.inf)
+        delta = point + .00028*n - a[candidates]
+        u = np.einsum("rfj,fj->rf", cross, delta)/det
+        tail = np.cross(delta, e1[candidates])
+        v = (rays @ tail.T)/det
+        travel = np.sum(e2[candidates]*tail, axis=1)/det
+        hits = (u>=0) & (v>=0) & (u+v<=1) & (travel>.0001) & (travel<reach)
+        first = np.where(hits, travel, reach).min(axis=1)
+        sky_blocked[i] = np.mean((1 - first/reach)**2)
+    return sky_blocked[lookup]
+
+
 @lru_cache(maxsize=1)
 def skin_tone_mask(source, size):
     """Project the old cuff's influence onto both UV islands of each original hand."""
@@ -182,11 +232,14 @@ def skin_tone_mask(source, size):
     w, h = size
     uv = attributes["TEXCOORD_0"] * np.array([w - 1, h - 1])
     mask = np.zeros((h, w), dtype="f4")
+    proximity = _local_hand_occlusion(xyz, attributes["NORMAL"], faces)
+    cavity_mask = np.zeros_like(mask)
     for rig in sides.values():
         wrist = rig["wrist"]
         depth = ((xyz - wrist) @ rig["direction"]) / rig["length"]
         weights = 1 - _smooth((depth - .025) / .26)
-        for face in faces[(xyz[faces[:, 0], 0] * wrist[0] > 0) & (weights[faces].max(axis=1) > .001)]:
+        needed = (weights[faces].max(axis=1) > .001) | (proximity[faces].max(axis=1) > .001)
+        for face in faces[(xyz[faces[:, 0], 0] * wrist[0] > 0) & needed]:
             pts = uv[face]
             x0, y0 = np.maximum(0, np.floor(pts.min(axis=0)).astype(int))
             x1, y1 = np.minimum([w - 1, h - 1], np.ceil(pts.max(axis=0)).astype(int))
@@ -203,10 +256,16 @@ def skin_tone_mask(source, size):
             field = t[0] + bx * (t[1] - t[0]) + cx * (t[2] - t[0])
             tile = mask[y0:y1 + 1, x0:x1 + 1]
             np.maximum(tile, np.where(inside, field, 0.), out=tile)
+            a0, b0, c0 = proximity[face]
+            occlusion = a0 + bx*(b0-a0) + cx*(c0-a0)
+            tile = cavity_mask[y0:y1 + 1, x0:x1 + 1]
+            np.maximum(tile, np.where(inside, occlusion, 0.), out=tile)
     # Dilation gives the retouched UVs the same color in their bilinear and mip gutters.
     guard = max(1, round(w / 500))
     raster = Image.fromarray(np.uint8(np.rint(mask.clip(0, 1) * 255)))
     raster = raster.filter(ImageFilter.MaxFilter(2 * guard + 1)).filter(ImageFilter.GaussianBlur(guard / 3))
+    cavity_image = Image.fromarray(np.uint8(np.rint(255 * cavity_mask)))
+    raster.info["near_occlusion"] = cavity_image.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(.65))
 
     # Read folds from both authored maps. Pigment by itself is not a height feature.
     # Exclude terminal phalanges to keep the scanned nail beds and finger pads intact.
@@ -267,6 +326,9 @@ def _existing_hands(bitmap, semantic, wrist_mask):
         shading = delta - 11 * folds + area * (2.7 * mid + .6 * fine - 1.25 * pores)
         edited = _rgb(pixels + weight[..., None] * (uncovered - pixels) + shading[..., None])
     elif semantic == "Surface":
+        # Short-radius mesh visibility captures the webbing between the fingers.
+        # Small scanned and authored creases supply the sub-triangle cavities.
+        pixels[..., 0] = 255 - np.minimum(76, 105*field("near_occlusion") + 36*folds + 2.5*area*pores)
         pixels[..., 1] += (weight * .78 * (172 - pixels[..., 1]) + 3 * fine + 7 * pores
                            + area * (3.2 * mid + 2.5 * pores) + 12 * folds)
         edited = _rgb(pixels)
@@ -287,6 +349,9 @@ def detail_skin(bitmap, semantic, wrist_mask=None):
     if semantic not in ("Color", "Surface", "Normal"):
         raise ValueError(f"Unknown skin texture semantic {semantic!r}")
     result = bitmap.convert("RGB")
+    if semantic == "Surface":
+        # A glTF metallic/roughness source need not contain authored red AO.
+        result = Image.merge("RGB", (Image.new("L", result.size, 255), result.getchannel("G"), result.getchannel("B")))
     width, height = result.size
     x0, x1 = (round(u * (width - 1)) for u in (U_MIN, U_MAX))
     y0, y1 = (round(v * (height - 1)) for v in (V_MIN, V_MAX))

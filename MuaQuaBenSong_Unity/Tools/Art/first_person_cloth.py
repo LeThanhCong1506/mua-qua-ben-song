@@ -47,33 +47,37 @@ def _cotton(x, y, circumference=0):
     crossing = np.cos(TAU * (warp - weft) * .25)
     top_yarn = np.clip(.8 + 1.2 * crossing, 0, 1)
     fibres = top_yarn * np.cos(TAU * warp) + (1 - top_yarn) * np.cos(TAU * weft)
-    relief = (.067 * fibres + .054 * crossing) * (1 + .24 * slub)
-    return relief, .74 * dye + .26 * bundle, slub, fade, stain
+    weave = (.077 * fibres + .060 * crossing) * (1 + .24 * slub)
+    # Long uneven bundles ride over one another. Their orientation is biased by
+    # the twill, but their widths, spacing and heights vary along the garment.
+    drift = _noise(x + .76*y + 5*dye, 1.9*y - 6*dye, 32, 7631, circumference)
+    height = weave + 1.28*bundle + 1.06*drift + .46*blot
+    return weave, height, .68*dye + .20*bundle + .12*drift, slub, fade, stain
 
 
-def _shade(pixels, semantic, relief, dye, slub, fade, stain, dx, dy, cuff, seam=0):
+def _shade(pixels, semantic, weave, height, dye, slub, fade, stain, dx, dy, cuff, seam=0, occlusion=1.):
     if semantic == "Normal":
         if cuff:
             normal = np.zeros_like(pixels)
             normal[..., 2] = 1
         else:
             normal = pixels / 127.5 - 1
-        sy, sx = np.gradient(relief, dy, dx)
+        sy, sx = np.gradient(height, dy, dx)
         normal[..., 0] -= sx * normal[..., 2]
         normal[..., 1] -= sy * normal[..., 2]
         length = np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-6)
         return (normal / length * .5 + .5) * 255
     if semantic == "Surface":
-        roughness = 219 + 5 * dye if cuff else 182 + .20 * pixels[..., 1]
+        roughness = 215 + 8 * dye if cuff else 178 + .20 * pixels[..., 1]
         result = np.zeros_like(pixels)
-        result[..., 0] = 255 if cuff else pixels[..., 0]
-        result[..., 1] = np.clip(roughness + 3 * slub + 21 * relief + 7 * fade - 4 * stain - 4 * seam,
-                                 175, 238)
+        result[..., 0] = 255 * occlusion if cuff else pixels[..., 0]
+        result[..., 1] = np.clip(roughness + 4*slub + 21*weave + 9*fade - 7*stain - 9*seam,
+                                 179, 238)
         return result
     if cuff:
         # A fold exposes slightly lighter, less weathered olive drill.
         pixels = np.broadcast_to(np.array([100, 105, 78], dtype=np.float32), pixels.shape)
-    gain = 1 + .063 * dye + .018 * slub + .27 * relief + .067 * seam
+    gain = 1 + .068*dye + .024*slub + .27*weave + .085*seam
     color = pixels * gain[..., None]
     # Washing reveals the warm, less saturated undyed fibre. Sparse earth
     # discoloration affects green/blue most. Leave the source's deep folds dark.
@@ -104,8 +108,8 @@ def detail_cloth(bitmap, semantic):
         if v.min() <= v1 + gutter and v.max() >= v0 - gutter:
             around = np.remainder(u - u0, u1 - u0) / (u1 - u0)
             across = (v - v0) / (v1 - v0)
-            relief, dye, slub, fade, stain = _cotton(around * CUFF_CIRCUMFERENCE, across * 192,
-                                                      CUFF_CIRCUMFERENCE)
+            weave, height, dye, slub, fade, stain = _cotton(around * CUFF_CIRCUMFERENCE, across * 192,
+                                                            CUFF_CIRCUMFERENCE)
             # The visible lips in the rolled mesh peak at .16, .44 and .80.
             # Polish follows these raised edges in broken patches along the fold.
             shift = .013 * np.sin(TAU * 3 * around) + .013 * dye
@@ -113,13 +117,25 @@ def detail_cloth(bitmap, semantic):
                     + .60 * np.exp(-((across - .44 - shift) / .087) ** 2)
                     + np.exp(-((across - .80 - shift) / .082) ** 2))
             fade = np.clip(.66 * fade + fold * (.26 + .94 * fade), 0, 1.25)
-            # One hem line on the mapped distal fold. Its original join wraps cleanly.
-            hem = across - (.855 + .0035 * np.sin(TAU * 3 * around))
-            stitch = np.exp(-((hem / .008) ** 2)) * (.5 + .5 * np.cos(TAU * 144 * around)) ** .7
-            crease = np.exp(-(((hem + .014) / .009) ** 2))
-            relief += .24 * stitch - .12 * crease
-            cloth = _shade(raw, semantic, relief, dye, slub, fade, stain,
-                           CUFF_CIRCUMFERENCE / ((u1 - u0) * w), 192 / ((v1 - v0) * h), True, stitch)
+            # A washed hem has visible thread spans with occasional tighter, recessed stitches.
+            hem = across - (.854 + .006*np.sin(TAU*3*around) + .004*dye)
+            stitch_phase = TAU*78*around + .60*np.sin(TAU*5*around) + .65*dye
+            stitch = np.exp(-((hem / .011)**2)) * (.5 + .5*np.cos(stitch_phase))**.85
+            stitch *= np.clip(.89 + .17*dye, .64, 1.04)
+            crease = np.exp(-(((hem + .017) / .011)**2))
+            # These are the measured low points between the rolled layers in the cuff mesh.
+            # Ambient occlusion lives in red and leaves the outward roll tops unoccluded.
+            shift *= .67
+            inset = (.32*np.exp(-((across-.29-shift)/.043)**2)
+                     + .24*np.exp(-((across-.61-shift)/.058)**2)
+                     + .29*np.exp(-((across-.991-shift)/.025)**2)
+                     + .12*np.exp(-((across-.012-shift)/.029)**2))
+            occlusion = 1 - np.clip(inset*(.88+.15*dye) + .085*crease, 0, .38)
+            gathers = _noise(around*CUFF_CIRCUMFERENCE + 22*across, across*91 + 5*dye,
+                             48, 7151, CUFF_CIRCUMFERENCE)
+            height += .97*stitch - .54*crease + 1.18*fold*gathers + .90*fold - 3.0*inset
+            cloth = _shade(raw, semantic, weave, height, dye, slub, fade, stain,
+                           CUFF_CIRCUMFERENCE / ((u1-u0)*w), 192 / ((v1-v0)*h), True, stitch, occlusion)
             mask = (u >= u0 - gutter) & (u <= u1 + gutter) & (v >= v0 - gutter) & (v <= v1 + gutter)
             output[mask] = cloth[mask]
         result[top:bottom] = np.clip(np.rint(output[1:-1, 1:-1]), 0, 255).astype(np.uint8)

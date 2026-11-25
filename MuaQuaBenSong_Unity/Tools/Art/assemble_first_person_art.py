@@ -123,7 +123,7 @@ def olive_sleeve(source, index):
     return image
 
 
-def copy_material(out, source, index, name, color=None, detail=None):
+def copy_material(out, source, index, name, color=None, detail=None, packed_occlusion=None):
     material = copy.deepcopy(source.doc["materials"][index])
     material["name"] = name
     slots = [
@@ -142,13 +142,15 @@ def copy_material(out, source, index, name, color=None, detail=None):
         if detail is not None:
             bitmap = detail(bitmap, semantic)
         encoded = io.BytesIO()
-        if semantic == "Normal":
+        if semantic == "Normal" or (semantic == "Surface" and packed_occlusion is not None):
             bitmap.save(encoded, "PNG", compress_level=5)
             mime = "image/png"
         else:
             bitmap.save(encoded, "JPEG", quality=94, subsampling=0)
             mime = "image/jpeg"
         owner[key]["index"] = out.texture(f"{name}_{semantic}", encoded.getvalue(), mime)
+        if semantic == "Surface" and packed_occlusion is not None:
+            material["occlusionTexture"] = {"index": owner[key]["index"], "strength": packed_occlusion}
     return out.insert("materials", material)
 
 
@@ -238,14 +240,15 @@ def main():
     def skin_atlas(bitmap, semantic):
         return bridge_wrists(detail_skin(bitmap, semantic, wrist_mask), wrists)
 
-    copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)
-    copy_material(out, rig, 1, "BurnerOliveSleeve", color=olive_sleeve(rig, 1), detail=detail_cloth)
+    copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas, packed_occlusion=.75)
+    copy_material(out, rig, 1, "BurnerOliveSleeve", color=olive_sleeve(rig, 1), detail=detail_cloth,
+                  packed_occlusion=.90)
     material = copy_material(out, exterior, 0, "LokeigSurface")
     attach_exterior(out, exterior, material)
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
-        "changes": "Rolled olive cuffs, extended forearm mesh, balanced and detailed skin, weathered olive cloth; replaced visual exterior."}
+        "changes": "Rolled olive cuffs, extended forearm mesh, detailed skin and cotton with packed occlusion, and replaced visual exterior."}
     out.d["extensionsUsed"] = ["KHR_materials_specular"]
     out.save(args.output)
 
