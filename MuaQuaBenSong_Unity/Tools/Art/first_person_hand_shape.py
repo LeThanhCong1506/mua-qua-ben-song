@@ -21,17 +21,11 @@ def _ease(t):
     return t*t*(3 - 2*t)
 
 
-def _shape_delta(points, knuckles, side):
+def _shape_delta(points, knuckles):
     length, width, depth = points.T
-    # Round out the pinched opening on both sides of the existing weld. Fade
-    # completely before the sleeve at the proximal end and the digit roots.
-    wrist = _ease((length + .047) / .034) * (1 - _ease((length + .001) / .020))
-    if side == "left":
-        # The authored left wrist tightly folds over the ulnar rim at full
-        # flexion. Relax expansion in that small patch on both sides of the
-        # weld so the original fold can compress without reversing a face.
-        scale = (points - np.array([.003, -.032, .005])) / np.array([.012, .0048, .0048])
-        wrist *= 1 - .82*np.exp(-.5*np.sum(scale*scale, axis=1))
+    # Preserve the source taper from the forearm into the wrist. A slight
+    # width adjustment spans the rim without forming a second bulge behind it.
+    wrist = _ease((length + .050) / .044) * (1 - _ease((length + .006) / .025))
     # Leave the palmar grip, thumb pad and fingers on their authored surfaces.
     # Pull the convex dorsal pad down between the extensor tracks.
     near_hand = _ease((length - .027) / .030) * (1 - _ease((length - .078) / .034))
@@ -44,8 +38,8 @@ def _shape_delta(points, knuckles, side):
     for span in knuckles:
         track = span * (.26 + .74*stretch)
         tendon += .00063*np.exp(-.5*((width - track) / .0047)**2)
-    width_delta = .116*wrist*width - .029*pad*(width - center)
-    depth_delta = .052*wrist*depth - pad*(.0056*outer - tendon)
+    width_delta = .018*wrist*width - .029*pad*(width - center)
+    depth_delta = -.015*wrist*depth - pad*(.0056*outer - tendon)
     return np.column_stack((np.zeros_like(length), width_delta, depth_delta))
 
 
@@ -68,13 +62,13 @@ def reshape_hands(rig, out):
             knuckles.append((origins[index] - wrist) @ axes[:, 1])
         ids = np.flatnonzero(pos[:, 0] * wrist[0] > 0)
         local = (pos[ids] - wrist) @ axes
-        delta = _shape_delta(local, knuckles, side)
+        delta = _shape_delta(local, knuckles)
         moved = np.any(delta != 0., axis=1)
         ids, local, delta = ids[moved], local[moved], delta[moved]
         # Map the authored normals and tangents through the same smooth
         # deformation as the vertices, rather than blurring across UV seams.
         step = np.eye(3)*.00004
-        gradients = [(_shape_delta(local + direction, knuckles, side) - _shape_delta(local - direction, knuckles, side))
+        gradients = [(_shape_delta(local + direction, knuckles) - _shape_delta(local - direction, knuckles))
                      / .00008 for direction in step]
         jacobian = np.eye(3) + np.stack(gradients, axis=2)
         original_normal = normals[ids] @ axes

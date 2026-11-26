@@ -301,7 +301,7 @@ def main():
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
-        "changes": "Rolled olive cuffs with photographed Stretch Poplin cotton (colormass and Rico Cilliers, Poly Haven CC0), tapered forearms, broader wrists and lean dorsal hand contours, fine arm hair, palmar creases and superficial veins, calibrated skin roughness and replaced visual exterior."}
+        "changes": "Rolled olive cuffs with photographed Stretch Poplin cotton (colormass and Rico Cilliers, Poly Haven CC0), tapered forearms and wrists, lean dorsal hand contours, fine arm hair, palmar creases, calibrated skin roughness and replaced visual exterior."}
     if args.left_hand:
         credits = out.d["asset"]["extras"]
         credits["credits"].append({"title": args.left_hand.name, "source": "User-selected Tripo Studio left hand"})

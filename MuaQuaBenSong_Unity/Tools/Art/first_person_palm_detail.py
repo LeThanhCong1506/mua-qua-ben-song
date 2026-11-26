@@ -5,7 +5,7 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from first_person_wrist_detail import (
-    CREASE_COLOR, CREASE_ROUGHNESS, LENGTH_MM, VEIN_COLOR, _skin_forms, _smoothstep,
+    CREASE_COLOR, CREASE_ROUGHNESS, LENGTH_MM, _smoothstep, wrist_folds,
 )
 
 
@@ -41,7 +41,7 @@ def _authored_palm_contrast(original, occupied):
 
 
 def _skin_relief(around, distance, thumbward, palm):
-    wrist = _skin_forms(around, -distance/LENGTH_MM)[2]
+    wrist = wrist_folds(around, -distance/LENGTH_MM)[1]
     return wrist - .092*palm*_palm_folds(distance, thumbward)
 
 
@@ -53,20 +53,19 @@ def _hand_delta(original, semantic, samples, contrast):
     thumbward = 1000*samples.thumbward[active]
     palm = _smoothstep((-samples.dorsal[active] - .06)/.56)
     if semantic == "Color":
-        veins, wrist_folds, _ = _skin_forms(around, -distance/LENGTH_MM)
+        wrist, _ = wrist_folds(around, -distance/LENGTH_MM)
         major = palm*_palm_folds(distance, thumbward)
         authored_zone = (palm * _smoothstep((distance - 15)/13)
                          * _smoothstep((108 - distance)/17) * _smoothstep((41 - abs(thumbward))/10))
         enhanced = contrast[row, col]*authored_zone
-        offsets = -veins[:, None]*VEIN_COLOR - wrist_folds[:, None]*CREASE_COLOR
+        offsets = -wrist[:, None]*CREASE_COLOR
         offsets -= (7.2*major + enhanced)[:, None]*np.array([1., .94, .80])
     elif semantic == "Surface":
-        _, wrist_folds, _ = _skin_forms(around, -distance/LENGTH_MM)
+        wrist, _ = wrist_folds(around, -distance/LENGTH_MM)
         offsets = np.zeros((len(row), 3), dtype=np.float32)
-        offsets[:, 1] = CREASE_ROUGHNESS*wrist_folds + 7.2*palm*_palm_folds(distance, thumbward)
+        offsets[:, 1] = CREASE_ROUGHNESS*wrist + 7.2*palm*_palm_folds(distance, thumbward)
     else:
-        # We differentiate the same physical relief as the forearm and
-        # transform derivatives into the hand's existing UV tangent frame.
+        # Transform the palm's physical relief into the hand's UV tangent frame.
         e, mm = .00072, .055
         along = (_skin_relief(around, distance + mm, thumbward, palm)
                  - _skin_relief(around, distance - mm, thumbward, palm))/(2*mm)

@@ -366,6 +366,11 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None, *, wrist_sampl
     arm_stations = join_station + (1 - join_station) * row_fraction
     bare += wrist_detail(semantic, width, arm_stations)
     _paste_band(atlas, bare, x0, y0, width, height, guard)
+    # Fill the gutter up to the midpoint between wrist islands. Smaller
+    # mip levels would otherwise blend unrelated atlas colours into the seam.
+    left_end = round(WRIST_STRIPS["left"][1] * (h - 1))
+    right_start = round(WRIST_STRIPS["right"][0] * (h - 1))
+    strip_guard = max(0, (right_start - left_end - 1) // 2)
     for side, (start, end) in WRIST_STRIPS.items():
         first, last = (round(v * (h - 1)) for v in (start, end))
         mix = _smoothstep(np.linspace(0, 1, last - first + 1))[:, None, None]
@@ -374,5 +379,5 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None, *, wrist_sampl
         # The new hand bake already supplies the station-zero detail in the
         # sampled wrist edge. Carry it across once, including at the UV cut.
         band += wrist_offsets - (1 - mix)*wrist_offsets[:1]
-        _paste_band(atlas, band, x0, first, width, len(band), max(2, round(w / 720)))
+        _paste_band(atlas, band, x0, first, width, len(band), strip_guard)
     return atlas
