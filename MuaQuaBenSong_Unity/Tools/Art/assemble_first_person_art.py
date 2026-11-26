@@ -2,6 +2,8 @@
 
 Run from any directory with Python, numpy, scipy and Pillow. Positional
 arguments are the BURNER rig, Lokeig exterior, and output GLB.
+Pass --left-hand with the original Tripo left hand GLB to fit its shape
+and skin texture to the animated left hand.
 """
 
 import argparse
@@ -91,6 +93,27 @@ def load_rig(rig, out):
         for sampler in clip["samplers"]:
             for attr in ("input", "output"):
                 sampler[attr] = copy_accessor(sampler[attr])
+
+
+def replace_left_hand_geometry(rig, out, fit):
+    source = rig.doc["meshes"][0]["primitives"][0]
+    attributes = out.d["meshes"][0]["primitives"][0]["attributes"]
+    original = rig.values(source["attributes"]["POSITION"])
+    ids = fit.vertex_ids
+    if np.any(original[ids, 0] >= 0):
+        raise ValueError("A Tripo left fit selected a vertex from the right hand.")
+
+    fields = (("POSITION", fit.positions), ("NORMAL", fit.normals), ("TANGENT", fit.tangents))
+    for name, values in fields:
+        if not np.isfinite(values).all():
+            raise ValueError(f"Non-finite {name} in the Tripo left fit.")
+        accessor = out.d["accessors"][attributes[name]]
+        view = out.d["bufferViews"][accessor["bufferView"]]
+        start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        stream = np.ndarray((accessor["count"], values.shape[1]), dtype="<f4", buffer=out.binary, offset=start)
+        stream[ids] = values
+        if name == "POSITION":
+            accessor["min"], accessor["max"] = stream.min(axis=0).tolist(), stream.max(axis=0).tolist()
 
 
 def olive_sleeve(source, index):
@@ -227,6 +250,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("rig", "exterior", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--left-hand", type=Path, help="Original Tripo Studio GLB of the left hand.")
     args = parser.parse_args()
     rig, exterior = Source(args.rig), Source(args.exterior)
     if rig.doc["meshes"][1]["name"] != "Ch08_Hoodie_Ch08_body1_0" or len(exterior.doc["meshes"]) != 65:
@@ -236,9 +260,19 @@ def main():
     roll_sleeves(rig, out)
     wrists = forearm_wrist_rings(rig)
     wrist_mask = skin_tone_mask(rig, (2048, 2048))
+    left_atlas = None
+    if args.left_hand:
+        from tripo_left_hand_fit import fit_left_hand
+        from tripo_left_hand_texture import bake_left_hand
+
+        donor = Source(args.left_hand)
+        fit = fit_left_hand(rig, donor)
+        replace_left_hand_geometry(rig, out, fit)
+        left_atlas = bake_left_hand(rig, donor, fit)
 
     def skin_atlas(bitmap, semantic):
-        return bridge_wrists(detail_skin(bitmap, semantic, wrist_mask), wrists)
+        atlas = bridge_wrists(detail_skin(bitmap, semantic, wrist_mask), wrists)
+        return left_atlas(atlas, semantic) if left_atlas is not None else atlas
 
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas, packed_occlusion=.75)
     copy_material(out, rig, 1, "BurnerOliveSleeve", color=olive_sleeve(rig, 1), detail=detail_cloth,
@@ -249,6 +283,10 @@ def main():
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
         "changes": "Rolled olive cuffs, tapered forearms and tendon detail, detailed skin and cotton with packed occlusion, and replaced visual exterior."}
+    if args.left_hand:
+        credits = out.d["asset"]["extras"]
+        credits["credits"].append({"title": args.left_hand.name, "source": "User-selected Tripo Studio left hand"})
+        credits["changes"] += " Tripo left hand fitted to the original animated mesh."
     out.d["extensionsUsed"] = ["KHR_materials_specular"]
     out.save(args.output)
 
