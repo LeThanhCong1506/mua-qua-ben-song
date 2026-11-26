@@ -342,7 +342,7 @@ def _arm_sun_exposure(around):
 def _sun_tone(rgb, exposure):
     # Attenuate the cooler channels a little more. Working on the original
     # texels retains the scan's local pigment differences and fine lines.
-    reduction = np.array([.049, .085, .113], dtype=np.float32)
+    reduction = np.array([.124, .198, .249], dtype=np.float32)
     return rgb * (1 - exposure[..., None]*reduction)
 
 
