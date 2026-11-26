@@ -193,6 +193,7 @@ def add_loft(mesh, rows, weights, texcoords, centers, skip=(), wrist_normals=Non
             if sign < 0:
                 quad.reverse()
             mesh.faces.extend(([quad[0],quad[1],quad[2]], [quad[0],quad[2],quad[3]]))
+    return sign
 
 
 def build_side(body, cloth, hands, garment, garment_faces, rig, left):
@@ -271,12 +272,10 @@ def build_side(body, cloth, hands, garment, garment_faces, rig, left):
         start_v = .505 if left else .524
         v = start_v + .012*t/.065 if i<2 else .075 + (.49-.075)*(t-.065)/.935
         uvs.append(np.column_stack((.08+.84*u, np.full_like(u,v))))
-    add_loft(body, rows, skin_weights, uvs, centers, skip=(1,), wrist_normals=np.array(boundary_normals))
-    # Capture a hidden cross-section just past the cuff's inner turn. This
-    # lets the inside tuck against the sized arm while the visible roll keeps
-    # its authored outer width and placement.
-    throat = .5*(rows[-2]+rows[-1])
-    throat_center = throat.mean(axis=0)
+    arm_winding = add_loft(body, rows, skin_weights, uvs, centers, skip=(1,), wrist_normals=np.array(boundary_normals))
+    arm_rows = np.asarray(rows)
+    arm_centers = np.asarray(centers)
+    arm_weights = np.asarray(skin_weights)
 
     # Cross-sections of the authored garment produce a contour following the
     # existing elbow and its asymmetry instead of an ideal cylinder.
@@ -286,8 +285,34 @@ def build_side(body, cloth, hands, garment, garment_faces, rig, left):
     count = 64
     angles = np.arange(count)*2*np.pi/count
     radial_dirs = np.outer(-np.cos(angles),up) + np.outer(np.sin(angles),across)
-    throat_ring = np.column_stack([np.interp(angles, ang, throat[:,k], period=2*np.pi) for k in range(3)])
-    throat_ring = throat_center + .93*(throat_ring-throat_center)
+    angles_in_arm = (angles - rig["start_angle"]) % (2*np.pi)
+    lower_angle = np.searchsorted(np.r_[a, 2*np.pi], angles_in_arm, side="right") - 1
+    upper_angle = (lower_angle + 1) % len(a)
+    along = (angles_in_arm - a[lower_angle]) / np.diff(np.r_[a, 2*np.pi])[lower_angle]
+
+    def arm_contact(station, clearance):
+        lower = np.searchsorted(stations, station) - 1
+        upper = lower + 1
+        fraction = (station-stations[lower]) / (stations[upper]-stations[lower])
+        # Use the same diagonal as the arm loft. The cloth follows the local
+        # interpolated skin weights so the contact stays seated as it flexes.
+        cells = (np.array([lower, lower, upper, upper])[:,None],
+                 np.stack((lower_angle, upper_angle, upper_angle, lower_angle)))
+        if arm_winding > 0:
+            blend = np.stack((1 - np.maximum(along, fraction), np.maximum(along-fraction, 0),
+                              np.minimum(along, fraction), np.maximum(fraction-along, 0)))
+        else:
+            blend = np.stack((np.maximum(1-along-fraction, 0), np.minimum(along, 1-fraction),
+                              np.maximum(along+fraction-1, 0), np.minimum(fraction, 1-along)))
+        contact = np.einsum("ij,ijk->jk", blend, arm_rows[cells])
+        center = (1-fraction)*arm_centers[lower] + fraction*arm_centers[upper]
+        radial = contact-center
+        radial -= np.outer(radial @ D, D)
+        contact += clearance*unit(radial)
+        weights = arm_weights[cells]
+        pair = [packed_weights(v[:, 0].astype(int), v[:, 1], mix)
+                for v,mix in zip(weights.transpose(1,0,2,3), blend.T)]
+        return contact, center, pair
 
     def cross_section(t):
         a, b = edges.T
@@ -307,17 +332,25 @@ def build_side(body, cloth, hands, garment, garment_faces, rig, left):
     rows, cuff_weights, uvs, centers = [], [], [], []
     for i,(t,radius,v) in enumerate(profile):
         t += ROLL_SHIFT
-        center = e+t*length*D
+        raise_lip = np.clip((v-.78)/.14, 0., 1.)
+        center = e + (t*length + .0026*raise_lip**2*(3 - 2*raise_lip))*D
         uneven = .0019*np.sin(angles+v*1.2) + .00115*np.sin(2*angles-.8+v*.5)
         r = cross_section(t) + radius + .00065*np.sin(3*angles+v*2)
         ring = center + radial_dirs*r[:,None]+np.outer(uneven,D)
-        if i >= len(profile)-3:
-            tuck = (.12,.50,1.)[i-(len(profile)-3)]
-            ring = (1-tuck)*ring + tuck*throat_ring
-            center = (1-tuck)*center + tuck*throat_center
+        if i < len(profile)-2:
+            weights = [sample_weights(point) for point in ring]
+        if i == len(profile)-3:
+            contact, inner_center, inner_weights = arm_contact(.819, .0022)
+            ring = .73*ring + .27*contact
+            center = .73*center + .27*inner_center
+            weights = [packed_weights(np.stack((j0,j1)), np.stack((w0,w1)), np.array([.73,.27]))
+                       for (j0,w0),(j1,w1) in zip(weights, inner_weights)]
+        elif i >= len(profile)-2:
+            station, clearance = ((.854, -.0007), (.922, -.0016))[i-(len(profile)-2)]
+            ring, center, weights = arm_contact(station, clearance)
         centers.append(center)
         rows.append(ring)
-        cuff_weights.append([sample_weights(point) for point in ring])
+        cuff_weights.append(weights)
         u = np.linspace(.0625,.9375,count+1)
         uvs.append(np.column_stack((u,np.full_like(u,.0625+v*(.25-.0625)))))
     add_loft(cloth, rows, cuff_weights, uvs, centers)
