@@ -165,7 +165,8 @@ def copy_material(out, source, index, name, color=None, detail=None, packed_occl
         if detail is not None:
             bitmap = detail(bitmap, semantic)
         encoded = io.BytesIO()
-        if semantic == "Normal" or (semantic == "Surface" and packed_occlusion is not None):
+        # Preserve low-contrast skin pigmentation and fine photographed yarns.
+        if semantic == "Normal" or detail is not None:
             bitmap.save(encoded, "PNG", compress_level=5)
             mime = "image/png"
         else:
@@ -260,7 +261,9 @@ def main():
     roll_sleeves(rig, out)
     wrists = forearm_wrist_rings(rig)
     left_atlas = None
+    forearm = None
     if args.left_hand:
+        from first_person_skin import prepare_tripo_forearm
         from tripo_left_hand_fit import fit_left_hand
         from tripo_left_hand_texture import bake_left_hand
 
@@ -268,9 +271,10 @@ def main():
         fit = fit_left_hand(rig, donor)
         replace_left_hand_geometry(rig, out, fit)
         left_atlas = bake_left_hand(rig, donor, fit)
+        forearm = prepare_tripo_forearm(donor)
 
     def skin_atlas(bitmap, semantic):
-        atlas = stock_skin_atlas(bitmap, semantic, wrists)
+        atlas = stock_skin_atlas(bitmap, semantic, wrists, forearm)
         return left_atlas(atlas, semantic) if left_atlas is not None else atlas
 
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)
@@ -281,7 +285,7 @@ def main():
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
-        "changes": "Rolled olive cuffs, tapered forearms with stock skin textures, detailed cotton with packed occlusion, and replaced visual exterior."}
+        "changes": "Rolled olive cuffs with photographed Stretch Poplin cotton (colormass and Rico Cilliers, Poly Haven CC0), tapered forearms, calibrated skin roughness and replaced visual exterior."}
     if args.left_hand:
         credits = out.d["asset"]["extras"]
         credits["credits"].append({"title": args.left_hand.name, "source": "User-selected Tripo Studio left hand"})

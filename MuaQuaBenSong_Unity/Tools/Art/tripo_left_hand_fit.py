@@ -74,6 +74,7 @@ class Correspondence:
         # The black Tripo sleeve starts well above this cutoff. Only skin may
         # contribute geometry or color to the separate cloth sleeve in Unity.
         bare_hand = positions[:, 1] < .565
+        self.donor_indices = np.flatnonzero(bare_hand)
         self.donor_points = positions[bare_hand]
         self.donor_normals = donor.values(attributes["NORMAL"])[bare_hand]
         self.donor_uv = donor.values(attributes["TEXCOORD_0"])[bare_hand]

@@ -79,6 +79,63 @@ def _sample(image, coordinates):
     return top * (1 - dy) + bottom * dy
 
 
+def _surface_uvs(donor, correspondence, points, normals):
+    """Interpolate inside the scan's triangles so adjacent texels can sample different UVs."""
+    chosen, mapped, _, confidence = correspondence.project(points, normals)
+    prim = donor.doc["meshes"][0]["primitives"][0]
+    positions = donor.values(prim["attributes"]["POSITION"])
+    uv = donor.values(prim["attributes"]["TEXCOORD_0"])
+    faces = donor.values(prim["indices"]).reshape(-1, 3)
+    anchors = correspondence.donor_indices[chosen]
+    # Only look at triangles touching each matched vertex. UV islands remain
+    # separate even where the scan has duplicate vertices along a seam.
+    needed = np.zeros(len(positions), dtype=bool)
+    needed[anchors] = True
+    faces = faces[needed[faces].any(axis=1)]
+    corners = faces.ravel()
+    order = np.argsort(corners, kind="stable")
+    counts = np.bincount(corners, minlength=len(positions))
+    starts = np.cumsum(counts) - counts
+    best = np.full(len(mapped), np.inf)
+    result = uv[anchors].copy()
+    for slot in range(counts[anchors].max()):
+        rows = np.flatnonzero(counts[anchors] > slot)
+        tri = faces[order[starts[anchors[rows]] + slot] // 3]
+        vertices = positions[tri].astype(np.float64)
+        a, b, c = vertices.transpose(1, 0, 2)
+        ab, ac = b - a, c - a
+        normal = np.cross(ab, ac)
+        area2 = np.einsum('ij,ij->i', normal, normal)
+        ap = mapped[rows] - a
+        s = np.einsum('ij,ij->i', np.cross(ap, ac), normal) / np.maximum(area2, 1e-24)
+        t = np.einsum('ij,ij->i', np.cross(ab, ap), normal) / np.maximum(area2, 1e-24)
+        weights = np.column_stack((1 - s - t, s, t))
+        inside = (weights.min(axis=1) >= 0) & (area2 > 1e-24)
+
+        # If the orthogonal projection is outside the triangle, its closest
+        # point lies on an edge. Edge UVs stay on this triangle's own island.
+        outside = np.flatnonzero(~inside)
+        closest = np.full(len(outside), np.inf)
+        for i, j in ((0, 1), (1, 2), (2, 0)):
+            origin = vertices[outside, i]
+            edge = vertices[outside, j] - origin
+            offset = mapped[rows[outside]] - origin
+            along = np.clip(np.sum(offset * edge, axis=1) / np.maximum(np.sum(edge * edge, axis=1), 1e-24), 0, 1)
+            distance = np.sum((offset - along[:, None] * edge) ** 2, axis=1)
+            better = distance < closest
+            pick = outside[better]
+            weights[pick] = 0
+            weights[pick, i] = 1 - along[better]
+            weights[pick, j] = along[better]
+            closest[better] = distance[better]
+        delta = np.einsum('ij,ijk->ik', weights, vertices) - mapped[rows]
+        distance = np.sum(delta * delta, axis=1)
+        better = distance < best[rows]
+        best[rows[better]] = distance[better]
+        result[rows[better]] = np.einsum('ij,ijk->ik', weights[better], uv[tri[better]])
+    return result, confidence
+
+
 class LeftHandAtlas:
     def __init__(self, rig, donor, fit, size):
         data, faces, wrists = ring_data(rig)
@@ -92,7 +149,7 @@ class LeftHandAtlas:
         row, col, vertices, weights = _rasterize(uv, triangles, size)
         points = np.einsum("ni,nij->nj", weights, positions[vertices])
         directions = _normalize(np.einsum("ni,nij->nj", weights, normals[vertices]))
-        mapped, confidence = fit.query(points, directions)
+        mapped, confidence = _surface_uvs(donor, fit.correspondence, points, directions)
         confidence = np.asarray(confidence, dtype=np.float32).reshape(-1)
         mapped = np.asarray(mapped, dtype=np.float32)
         valid = np.isfinite(mapped).all(axis=1) & np.isfinite(confidence)
@@ -179,15 +236,14 @@ class LeftHandAtlas:
             cap = 34 + 38 * _smoothstep((self.distance - .064) / .069)
             delta = alpha[:, None] * np.clip(mismatch, -cap[:, None], cap[:, None])
         else:
-            # glTF packs roughness in green. Keep the existing occlusion in red,
-            # and match the donor's response to the existing dielectric skin.
+            # Keep the rig's distinct nail, knuckle and finger-pad response.
+            # Only the local variation in the projected donor roughness is additive.
             visible = alpha > .35
             roughness = sample[:, 1]
-            if visible.any():
-                center = max(157, np.median(original[visible, 1]))
-                roughness = center + .85 * (roughness - np.median(roughness[visible]))
             delta = np.zeros_like(original)
-            delta[:, 1] = .67 * alpha * (np.clip(roughness, 116, 229) - original[:, 1])
+            if visible.any():
+                variation = np.clip(roughness - np.median(roughness[visible]), -24, 24)
+                delta[:, 1] = .45 * alpha * variation
 
         field = np.zeros_like(pixels, dtype=np.float32)
         field[key] = delta
