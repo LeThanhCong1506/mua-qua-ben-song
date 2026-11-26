@@ -11,6 +11,9 @@ from PIL import Image
 # station t=0 is the existing wrist rim, .065 is the shared strip boundary.
 LENGTH_MM = 70.
 CIRCUMFERENCE_MM = 173.
+VEIN_COLOR = np.array((16.5, 6.35, 2.5), dtype=np.float32)
+CREASE_COLOR = np.array((8.0, 7.45, 6.15), dtype=np.float32)
+CREASE_ROUGHNESS = 9.2
 
 
 def _smoothstep(t):
@@ -23,33 +26,42 @@ def _turn(u, center):
 
 
 def _skin_forms(u, t):
-    join = _smoothstep(t / .026)
-    # A longer superficial vein and a quieter branch follow the dorsal and
-    # radial side of the distal forearm. The dye and relief have different widths.
+    """Skin forms in a common chart crossing the wrist at t=0."""
+    # The superficial branch runs along the back of the wrist to split over
+    # the metacarpals. A shorter median path sits below the volar wrist.
+    main = .568 - .102*t + .014*np.sin(7.8*t + .61) + .005*np.sin(21*t + .93)
     paths = (
-        (.604 - .105*t + .017*np.sin(9.3*t + .43), .219, .214, 1.),
-        (.555 - .43*t + .024*np.sin(8.1*t + 1.8), .211, .136, .61),
+        (main, -.86, .65, 1.),
+        (main - .128*_smoothstep((-t-.10)/.59) + .007*np.sin(16*t), -1.03, -.13, .68),
+        (.094 - .144*t + .012*np.sin(12*t + .8), -.14, .49, .36),
     )
     veins, relief = 0., 0.
-    for center, middle, radius, strength in paths:
+    for center, start, end, strength in paths:
         axis = _turn(u, center)
-        taper = _smoothstep(1 - np.abs(t-middle) / radius)
-        width = .008 + .0022*np.sin(17*t + middle*17.)
-        veins += strength*taper*np.exp(-.5*(axis/width)**2)
-        relief += .024*strength*taper*np.exp(-.5*(axis/(width*.72))**2)
+        taper = _smoothstep((t-start)/.26) * _smoothstep((end-t)/.28)
+        width = .0076 + .0018*np.sin(15*t + start*11.)
+        edge = strength*taper
+        veins = np.maximum(veins, edge*np.exp(-.5*(axis/width)**2))
+        # The vein lifts the surrounding skin very slightly. A wide shoulder
+        # softens the relief without widening the subdermal pigmentation.
+        core = np.exp(-.5*(axis/(width*.85))**2)
+        shoulder = np.exp(-.5*(axis/(width*1.42))**2)
+        relief = np.maximum(relief, .15*edge*(.74*core + .26*shoulder))
 
     angle = _turn(u, 0.)
     wrap = 2*np.pi*angle
     folds = 0.
-    for center, width, strength, phase in ((.034, .0022, 1., .42), (.073, .0031, .66, 2.4)):
-        shift = .011*np.sin(wrap*1.0+phase) + .0045*np.sin(3*wrap-phase)
-        arc = _smoothstep((.23 - np.abs(angle + .021*np.sin(phase))) / .112)
-        breaks = .38 + .62*_smoothstep(.59 + .49*np.sin(11*wrap+phase) + .19*np.sin(19*wrap-phase))
+    for center, width, strength, phase in ((.039, .0056, .92, .42), (-.071, .0068, 1., 2.4)):
+        shift = .022*np.sin(wrap+phase) + .008*np.sin(3*wrap-phase)
+        arc = _smoothstep((.255 - np.abs(angle + .018*np.sin(phase))) / .17)
+        breaks = .52 + .48*_smoothstep(.57 + .47*np.sin(8*wrap+phase) + .12*np.sin(17*wrap-phase))
         local_width = width*(1 + .26*np.cos(7*wrap+phase))
         fold = strength*arc*breaks*np.exp(-.5*((t-center-shift)/local_width)**2)
         folds += fold
-        relief -= .026*fold
-    return veins*join, folds*join, relief*join
+        relief -= .065*fold
+    # At the exact boundary the two tangent bases differ. Die away only the
+    # shallow relief at the edge so diffuse and roughness remain continuous.
+    return veins, folds, relief*_smoothstep(np.abs(t)/.027)
 
 
 def _vellus(width, stations, length_mm, seed, count, max_length):
@@ -61,21 +73,25 @@ def _vellus(width, stations, length_mm, seed, count, max_length):
     output = np.zeros((len(stations), columns), dtype=np.float32)
     for u, axial, allow, size, curve, sweep, tint, gauge in rng.random((count, 8)):
         dorsal = .5 - .5*np.cos(2*np.pi*u)
-        density = _smoothstep((dorsal - .30) / .63) * (.62 + .29*np.sin(np.pi*axial))
+        density = _smoothstep((dorsal - .18) / .72) * (.68 + .28*np.sin(np.pi*axial))
         if allow > density:
             continue
-        start_y = length_mm * (.12 + .79*axial)
-        length = .24 + (max_length - .24)*size**1.9
+        start_y = length_mm * (.07 + .88*axial)
+        length = .48 + (max_length - .48)*size**1.28
         end_y = start_y - length
-        spread = .016 + .016*gauge
+        # A minority of longer, pigmented fibres carries the pattern through the
+        # game's mip filters. Most strands stay faint and narrower than a pixel.
+        pigment = .36*gauge + .64*size
+        spread = .025 + .057*pigment**1.6
         sigma = np.hypot(spread, pitch*.42)
         pad = 3*sigma
         first, last = np.searchsorted(coordinates, (end_y-pad, start_y+pad))
         if first == last:
             continue
         origin_x = u*CIRCUMFERENCE_MM
-        tilt = length*(.50*(sweep - .5) + .12*np.sin(2*np.pi*u))
-        bend = length*.34*(curve - .5)
+        flow = .39*np.sin(2*np.pi*(u + .21*axial)) + .27*np.sin(4*np.pi*u - 1.5*axial)
+        tilt = length*(flow + .72*(sweep - .5))
+        bend = length*(.12*flow + .34*(curve - .5))
         extent = abs(tilt) + abs(bend) + pad
         indices = np.arange(int(np.floor((origin_x-extent)/pitch)), int(np.ceil((origin_x+extent)/pitch))+1)
         down = start_y - coordinates[first:last, None]
@@ -83,9 +99,8 @@ def _vellus(width, stations, length_mm, seed, count, max_length):
         lateral = pitch*indices - origin_x - tilt*progress - bend*np.sin(np.pi*progress)
         endcap = down - length*progress
         thread = np.exp(-.5*((lateral/sigma)**2 + (endcap/np.hypot(.033, pitch*.45))**2))
-        thread *= (spread/sigma) * (.27 + .73*_smoothstep(progress/.18)) * (1 - .72*progress**2)
-        # Most are softly shadowed; a few fine, warm hairs catch the light.
-        opacity = (7. + 4.25*tint) if tint > .78 else -(5.0 + 4.1*tint)
+        thread *= (spread/sigma) * (.48 + .52*_smoothstep(progress/.085)) * (1 - .86*progress**2)
+        opacity = (12 + 18*pigment) if tint > .885 else -(12 + 44*pigment**1.55)
         output[first:last, indices % columns] += (opacity*thread).astype(np.float32)
     return output
 
@@ -115,31 +130,33 @@ def wrist_detail(semantic, width, stations):
         offsets = 127.5*np.stack((-du/length, -dt/length, 1/length - 1), axis=-1)
     else:
         veins, folds, _ = _skin_forms(u, t)
-        hairs = _vellus(width, stations, LENGTH_MM, 519105, 1840, 1.66)
+        hairs = _vellus(width, stations, LENGTH_MM, 519105, 2330, 3.55)
         offsets = np.zeros((len(stations), width-1, 3), dtype=np.float32)
         if semantic == "Color":
-            offsets -= veins[..., None] * np.array((5.5, 1.50, .75), dtype=np.float32)
-            offsets -= folds[..., None] * np.array((4.2, 4.55, 4.0), dtype=np.float32)
+            offsets -= veins[..., None] * VEIN_COLOR
+            offsets -= folds[..., None] * CREASE_COLOR
             offsets += _hair_color(hairs)
         else:
             # Reserve gloss variation for the shallow creases and tiny fibres.
-            offsets[..., 1] = 3.05*folds - .43*np.abs(hairs)
-    offsets[(stations <= 0) | (stations >= 1)] = 0.
+            offsets[..., 1] = CREASE_ROUGHNESS*folds - .43*np.abs(hairs)
+    offsets[(stations < 0) | (stations >= 1)] = 0.
     return np.concatenate((offsets, offsets[:, :1]), axis=1).astype(np.float32)
 
 
 @lru_cache(maxsize=2)
 def _hand_fibres(side):
     seed = {"left": 760067, "right": 496321}[side]
-    return _vellus(1801, np.linspace(0, 1, 721, dtype=np.float32), 73., seed, 1460, 1.23)
+    return _vellus(1801, np.linspace(0, 1, 961, dtype=np.float32), 94., seed, 2060, 3.1)
 
 
-def dorsal_hand_hairs(bitmap, samples):
-    """Add short vellus shading to the proximal dorsal skin of each hand."""
+def dorsal_hand_hairs(bitmap, samples, semantic="Color"):
+    """Apply the same tapered fibres to dorsal skin color and roughness."""
+    if semantic not in ("Color", "Surface"):
+        return bitmap
     pixels = np.array(bitmap.convert("RGB"))
     for side, sample in samples.items():
         distance, angle, dorsal = sample.distance, sample.around, sample.dorsal
-        mask = (distance > .004) & (distance < .071) & (dorsal > .4)
+        mask = (distance > .003) & (distance < .092) & (dorsal > .08)
         if not np.any(mask):
             continue
         fields = _hand_fibres(side)
@@ -147,15 +164,20 @@ def dorsal_hand_hairs(bitmap, samples):
         distance, dorsal = distance[mask], dorsal[mask]
         u = (angle[mask] % 1.) * w
         # The hand station runs toward the fingertips, opposite the forearm.
-        v = (1 - distance/.073) * (h - 1)
+        v = (1 - distance/.094) * (h - 1)
         x, y = u.astype(int) % w, v.astype(int)
         fx, fy = u % 1., v - y
         following = (x + 1) % w
         above = fields[y, x]*(1 - fx) + fields[y, following]*fx
         below = fields[y + 1, x]*(1 - fx) + fields[y + 1, following]*fx
-        weight = (_smoothstep((distance-.004)/.009) * (1 - _smoothstep((distance-.047)/.024))
-                  * _smoothstep((dorsal-.40)/.40))
+        weight = (_smoothstep((distance-.003)/.008) * (1 - _smoothstep((distance-.066)/.026))
+                  * _smoothstep((dorsal-.08)/.52))
         tone = (above*(1 - fy) + below*fy)*weight
         target = (sample.rows[mask], sample.columns[mask])
-        pixels[target] = np.clip(np.rint(pixels[target] + _hair_color(tone)), 0, 255).astype(np.uint8)
+        if semantic == "Color":
+            pixels[target] = np.clip(np.rint(pixels[target] + _hair_color(tone)), 0, 255).astype(np.uint8)
+        else:
+            rows, columns = target
+            roughness = pixels[rows, columns, 1] - .43*np.abs(tone)
+            pixels[rows, columns, 1] = np.rint(np.clip(roughness, 0, 255)).astype(np.uint8)
     return Image.fromarray(pixels)

@@ -6,8 +6,9 @@ import numpy as np
 from PIL import Image, ImageFilter
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
+from first_person_palm_detail import hand_skin_detail
 from first_person_wrist_detail import wrist_detail
-from roll_first_person_sleeves import ring_data
+from roll_first_person_sleeves import ring_data, unit
 from tripo_left_hand_texture import _rasterize, _read_texture, _sample
 
 
@@ -26,6 +27,8 @@ class HandSurfaceSamples:
     distance: np.ndarray
     around: np.ndarray
     dorsal: np.ndarray
+    thumbward: np.ndarray
+    chart_gradients: np.ndarray
 
 
 def _smoothstep(values):
@@ -195,6 +198,7 @@ def hand_surface_samples(rig, size):
     """Locate hand atlas texels relative to each authored wrist opening."""
     data, faces, wrists = ring_data(rig)
     positions, normals, uv = (data[key] for key in ("POSITION", "NORMAL", "TEXCOORD_0"))
+    tangents = data["TANGENT"]
     result = {}
     for side, wrist in wrists.items():
         side_faces = faces[(positions[faces, 0] * wrist["wrist"][0] > 0).all(axis=1)]
@@ -205,13 +209,34 @@ def hand_surface_samples(rig, size):
         direction = wrist["direction"]
         up = wrist["up"]
         across = wrist["side"]
-        angles = (np.arctan2(points @ across, -points @ up) - wrist["start_angle"]) % (2 * np.pi)
+        sideways, downwards = points @ across, -points @ up
+        angles = (np.arctan2(sideways, downwards) - wrist["start_angle"]) % (2 * np.pi)
         boundary_depth = (boundary - origin) @ direction
-        ring_depth = np.interp(angles, wrist["angles"], np.r_[boundary_depth, boundary_depth[0]])
-        surface_normals = np.einsum("ij,ijk->ik", weights, normals[vertices])
-        dorsal = (surface_normals @ up) / np.maximum(1e-6, np.linalg.norm(surface_normals, axis=1))
+        ring_heights = np.r_[boundary_depth, boundary_depth[0]]
+        ring_angles = wrist["angles"]
+        ring_depth = np.interp(angles, ring_angles, ring_heights)
+        section = np.searchsorted(ring_angles, angles, side="right") - 1
+        slope = (np.diff(ring_heights) / np.diff(ring_angles))[section]
+
+        surface_normals = unit(np.einsum("ij,ijk->ik", weights, normals[vertices]))
+        a = np.einsum("ij,ijk->ik", weights, tangents[vertices])
+        tangent = unit(a[:, :3] - np.sum(a[:, :3] * surface_normals, axis=1)[:, None] * surface_normals)
+        bitangent = np.cross(surface_normals, tangent) * np.sign(a[:, 3, None])
+        basis = np.stack((tangent, bitangent), axis=-1)
+        # Map derivatives from our wrist chart into the authored UV tangent
+        # frame, where the glTF normal texture is defined.
+        radius2 = np.maximum(downwards**2 + sideways**2, .002**2)
+        angle_grad = (downwards[:, None]*across + sideways[:, None]*up) / radius2[:, None]
+        depth_grad = direction - slope[:, None]*angle_grad
+        thumb_sign = 1 if side == "left" else -1
+        gradients = np.stack((
+            np.einsum("ij,ijk->ik", angle_grad / (2000*np.pi), basis),
+            np.einsum("ij,ijk->ik", depth_grad, basis),
+            np.einsum("j,ijk->ik", thumb_sign*across, basis),
+        ), axis=1)
         result[side] = HandSurfaceSamples(
-            row, col, points @ direction - ring_depth, angles / (2 * np.pi), dorsal)
+            row, col, points @ direction - ring_depth, angles / (2 * np.pi),
+            surface_normals @ up, sideways*thumb_sign, gradients.astype(np.float32))
     return result
 
 
@@ -298,7 +323,11 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None, *, wrist_sampl
     repair_wrist = semantic == "Color" and wrist_samples is not None
     if repair_wrist:
         bitmap = _repair_wrist_color(bitmap, wrist_samples)
-        edges = {side: _wrist_edge(np.asarray(bitmap), u, ring) for side, ring in wrist_rings.items()}
+    corrected = np.asarray(bitmap)
+    repaired_edges = {side: _wrist_edge(corrected, u, ring) for side, ring in wrist_rings.items()}
+    if wrist_samples is not None:
+        bitmap = hand_skin_detail(bitmap, semantic, wrist_samples)
+    edges = {side: _wrist_edge(np.asarray(bitmap), u, ring) for side, ring in wrist_rings.items()}
     atlas = bitmap.copy()
     height = y1 - y0 + 1
     arm_start = round(ARM_JOIN_V * (h - 1)) - y0
@@ -309,7 +338,7 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None, *, wrist_sampl
         if repair_wrist:
             # Begin beside the corrected join and retain the exposed forearm's
             # established tone close to the presently rolled cuff.
-            join_tone = np.median(np.concatenate(list(edges.values())), axis=0)
+            join_tone = np.median(np.concatenate(list(repaired_edges.values())), axis=0)
         else:
             join_tone = wrist_tone + .33 * np.array([27, 19, 15])
         bare = join_tone + t * (mature_tone - join_tone)
@@ -341,6 +370,9 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None, *, wrist_sampl
         first, last = (round(v * (h - 1)) for v in (start, end))
         mix = _smoothstep(np.linspace(0, 1, last - first + 1))[:, None, None]
         band = edges[side] * (1 - mix) + arm_edge * mix
-        band += wrist_detail(semantic, width, np.linspace(0, join_station, len(band)))
+        wrist_offsets = wrist_detail(semantic, width, np.linspace(0, join_station, len(band)))
+        # The new hand bake already supplies the station-zero detail in the
+        # sampled wrist edge. Carry it across once, including at the UV cut.
+        band += wrist_offsets - (1 - mix)*wrist_offsets[:1]
         _paste_band(atlas, band, x0, first, width, len(band), max(2, round(w / 720)))
     return atlas
