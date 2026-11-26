@@ -17,7 +17,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from first_person_cloth import detail_cloth
-from first_person_skin import bridge_wrists, detail_skin, skin_tone_mask
+from first_person_skin import stock_skin_atlas
 from roll_first_person_sleeves import forearm_wrist_rings, roll_sleeves
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "MuaQuaBenSong_SinhCanh/Source"))
@@ -259,7 +259,6 @@ def main():
     load_rig(rig, out)
     roll_sleeves(rig, out)
     wrists = forearm_wrist_rings(rig)
-    wrist_mask = skin_tone_mask(rig, (2048, 2048))
     left_atlas = None
     if args.left_hand:
         from tripo_left_hand_fit import fit_left_hand
@@ -271,10 +270,10 @@ def main():
         left_atlas = bake_left_hand(rig, donor, fit)
 
     def skin_atlas(bitmap, semantic):
-        atlas = bridge_wrists(detail_skin(bitmap, semantic, wrist_mask), wrists)
+        atlas = stock_skin_atlas(bitmap, semantic, wrists)
         return left_atlas(atlas, semantic) if left_atlas is not None else atlas
 
-    copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas, packed_occlusion=.75)
+    copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)
     copy_material(out, rig, 1, "BurnerOliveSleeve", color=olive_sleeve(rig, 1), detail=detail_cloth,
                   packed_occlusion=.90)
     material = copy_material(out, exterior, 0, "LokeigSurface")
@@ -282,7 +281,7 @@ def main():
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
-        "changes": "Rolled olive cuffs, tapered forearms and tendon detail, detailed skin and cotton with packed occlusion, and replaced visual exterior."}
+        "changes": "Rolled olive cuffs, tapered forearms with stock skin textures, detailed cotton with packed occlusion, and replaced visual exterior."}
     if args.left_hand:
         credits = out.d["asset"]["extras"]
         credits["credits"].append({"title": args.left_hand.name, "source": "User-selected Tripo Studio left hand"})
