@@ -18,6 +18,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from first_person_cloth import detail_cloth
+from first_person_dorsal_detail import dorsal_skin_detail
 from first_person_hand_shape import reshape_hands
 from first_person_skin import hand_surface_samples, stock_skin_atlas
 import first_person_wrist_detail
@@ -291,6 +292,7 @@ def main():
         atlas = stock_skin_atlas(bitmap, semantic, wrists, forearm, wrist_samples=samples)
         if semantic == "Surface" and left_atlas is not None:
             atlas = left_atlas(atlas, semantic)
+        atlas = dorsal_skin_detail(atlas, samples, semantic)
         return first_person_wrist_detail.dorsal_hand_hairs(atlas, samples, semantic)
 
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)
@@ -301,7 +303,7 @@ def main():
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
-        "changes": "Rolled olive cuffs with photographed Stretch Poplin cotton (colormass and Rico Cilliers, Poly Haven CC0), tapered forearms and wrists, lean dorsal hand contours, fine arm hair, palmar creases, calibrated skin roughness and replaced visual exterior."}
+        "changes": "Rolled olive cuffs with photographed Stretch Poplin cotton (colormass and Rico Cilliers, Poly Haven CC0), tapered wrists, lightly tanned forearms and hand backs, fine hair, dorsal skin grain and knuckle folds, palmar creases, calibrated skin roughness and replaced visual exterior."}
     if args.left_hand:
         credits = out.d["asset"]["extras"]
         credits["credits"].append({"title": args.left_hand.name, "source": "User-selected Tripo Studio left hand"})

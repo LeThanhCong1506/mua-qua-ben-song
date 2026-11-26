@@ -8,7 +8,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinat
 
 from first_person_palm_detail import hand_skin_detail
 from first_person_wrist_detail import wrist_detail
-from roll_first_person_sleeves import ring_data, unit
+from roll_first_person_sleeves import frame_data, ring_data, unit
 from tripo_left_hand_texture import _rasterize, _read_texture, _sample
 
 
@@ -29,6 +29,8 @@ class HandSurfaceSamples:
     dorsal: np.ndarray
     thumbward: np.ndarray
     chart_gradients: np.ndarray
+    knuckle_landmarks: np.ndarray
+    distal_influence: np.ndarray
 
 
 def _smoothstep(values):
@@ -199,6 +201,8 @@ def hand_surface_samples(rig, size):
     data, faces, wrists = ring_data(rig)
     positions, normals, uv = (data[key] for key in ("POSITION", "NORMAL", "TEXCOORD_0"))
     tangents = data["TANGENT"]
+    joints, origins = frame_data(rig)
+    joint_names = {rig.doc["nodes"][index]["name"]: i for i, index in enumerate(joints)}
     result = {}
     for side, wrist in wrists.items():
         side_faces = faces[(positions[faces, 0] * wrist["wrist"][0] > 0).all(axis=1)]
@@ -234,9 +238,31 @@ def hand_surface_samples(rig, size):
             np.einsum("ij,ijk->ik", depth_grad, basis),
             np.einsum("j,ijk->ik", thumb_sign*across, basis),
         ), axis=1)
+
+        digit_joints = {}
+        for digit in ("Thumb", "Index", "Middle", "Ring", "Pinky"):
+            prefix = f"{side.title()}Hand{digit}"
+            digit_joints[digit] = [next(index for name, index in joint_names.items()
+                                        if f"{prefix}{part}_" in name) for part in (1, 2, 3)]
+        distal_joints = [chain[-1] for chain in digit_joints.values()]
+        distal_per_vertex = np.sum(
+            np.isin(data["JOINTS_0"], distal_joints)*data["WEIGHTS_0"], axis=1)
+        distal = np.einsum("ij,ij->i", weights, distal_per_vertex[vertices])
+        knuckles = []
+        for digit, width in (("Index", 9.5), ("Middle", 10.4), ("Ring", 9.0), ("Pinky", 7.5)):
+            coordinates = origins[digit_joints[digit]] - origin
+            lateral = coordinates @ across
+            joint_angles = (np.arctan2(lateral, -coordinates @ up) - wrist["start_angle"]) % (2*np.pi)
+            chart = 1000*np.column_stack((coordinates @ direction - np.interp(joint_angles, ring_angles, ring_heights),
+                                          lateral*thumb_sign))
+            axes = unit(np.diff(chart, axis=0))
+            for joint in (0, 1):
+                axis = axes[0] if joint == 0 else unit(axes[0] + axes[1])
+                knuckles.append(np.r_[chart[joint], axis, width, joint])
         result[side] = HandSurfaceSamples(
             row, col, points @ direction - ring_depth, angles / (2 * np.pi),
-            surface_normals @ up, sideways*thumb_sign, gradients.astype(np.float32))
+            surface_normals @ up, sideways*thumb_sign, gradients.astype(np.float32),
+            np.asarray(knuckles, dtype=np.float32), distal.astype(np.float32))
     return result
 
 
@@ -308,6 +334,45 @@ def _repair_wrist_color(bitmap, hands):
     return Image.fromarray(corrected)
 
 
+def _arm_sun_exposure(around):
+    dorsal = .5 - .5*np.cos(2*np.pi*around)
+    return .13 + .87*_smoothstep((dorsal - .07)/.86)
+
+
+def _sun_tone(rgb, exposure):
+    # Attenuate the cooler channels a little more. Working on the original
+    # texels retains the scan's local pigment differences and fine lines.
+    reduction = np.array([.049, .085, .113], dtype=np.float32)
+    return rgb * (1 - exposure[..., None]*reduction)
+
+
+def _tan_hands(bitmap, hands):
+    pixels = np.array(bitmap)
+    inside = np.zeros(pixels.shape[:2], dtype=bool)
+    exposure = np.zeros(inside.shape, dtype=np.float32)
+    for sample in hands.values():
+        along = _smoothstep((sample.distance - .006)/.022)
+        dorsal = .06 + .94*_smoothstep((sample.dorsal + .18)/.98)
+        weight = (1-along)*_arm_sun_exposure(sample.around) + along*dorsal
+        # Fingers receive colour up to the last joint. Taper it off over
+        # the distal phalanx so the nail and the fingertip keep their tone.
+        weight *= 1 - _smoothstep(sample.distal_influence/.50)
+        address = (sample.rows, sample.columns)
+        inside[address] = True
+        exposure[address] = weight
+
+    # Carry the exposure across the UV island padding for mip filtering.
+    guard = max(2, round(bitmap.width/340))
+    y,x = np.nonzero(inside)
+    crop = np.s_[max(0,y.min()-guard):y.max()+guard+1, max(0,x.min()-guard):x.max()+guard+1]
+    distance, nearest = distance_transform_edt(~inside[crop], return_indices=True)
+    field = exposure[crop]
+    margin = (distance > 0) & (distance <= guard)
+    field[margin] = field[tuple(axis[margin] for axis in nearest)]
+    pixels[crop] = np.rint(_sun_tone(pixels[crop], field)).astype(np.uint8)
+    return Image.fromarray(pixels)
+
+
 def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None, *, wrist_samples=None):
     """Extend stock skin across the wrists, adding authored donor detail if given."""
     if semantic == "Surface":
@@ -327,6 +392,8 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None, *, wrist_sampl
     repaired_edges = {side: _wrist_edge(corrected, u, ring) for side, ring in wrist_rings.items()}
     if wrist_samples is not None:
         bitmap = hand_skin_detail(bitmap, semantic, wrist_samples)
+        if semantic == "Color":
+            bitmap = _tan_hands(bitmap, wrist_samples)
     edges = {side: _wrist_edge(np.asarray(bitmap), u, ring) for side, ring in wrist_rings.items()}
     atlas = bitmap.copy()
     height = y1 - y0 + 1
@@ -357,6 +424,9 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None, *, wrist_sampl
             bare += detail
         else:
             bare[:, :, 1:2] += detail
+    if semantic == "Color" and wrist_samples is not None:
+        around = (u - U_MIN)/(U_MAX - U_MIN)
+        bare = _sun_tone(bare, _arm_sun_exposure(around))
     guard = max(2, round(w / 340))
     arm_edge = bare[arm_start].copy()
     # The separate wrist strips cover the first 6.5% of the exposed arm.

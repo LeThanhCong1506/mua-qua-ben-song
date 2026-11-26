@@ -5,6 +5,8 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image
 
+from first_person_dorsal_detail import forearm_skin_detail
+
 
 # Measurements of the two exposed BURNER forearms in their bind pose.
 # U=0 crosses the palm side. U=.5 faces the back of the hand. Physical
@@ -88,16 +90,13 @@ def wrist_detail(semantic, width, stations):
     stations = np.asarray(stations, dtype=np.float32)
     if width < 2 or stations.ndim != 1 or np.any(np.diff(stations) < 0):
         raise ValueError("Wrist detail requires at least two columns and a sorted station vector")
-    # The exposed forearm shares a continuous base at the wrist. Only hair
-    # changes its local colour and roughness; relief belongs on the hand.
-    if semantic == "Normal":
-        return np.zeros((len(stations), width, 3), dtype=np.float32)
-    hairs = _vellus(width, stations, LENGTH_MM, 519105, 2330, 3.55)
-    if semantic == "Color":
-        offsets = _hair_color(hairs)
-    else:
-        offsets = np.zeros((len(stations), width-1, 3), dtype=np.float32)
-        offsets[..., 1] = -.43*np.abs(hairs)
+    offsets = forearm_skin_detail(semantic, width, stations, LENGTH_MM, CIRCUMFERENCE_MM)
+    if semantic != "Normal":
+        hairs = _vellus(width, stations, LENGTH_MM, 519105, 2330, 3.55)
+        if semantic == "Color":
+            offsets += _hair_color(hairs)
+        else:
+            offsets[..., 1] -= .43*np.abs(hairs)
     offsets[(stations < 0) | (stations >= 1)] = 0.
     return np.concatenate((offsets, offsets[:, :1]), axis=1).astype(np.float32)
 
