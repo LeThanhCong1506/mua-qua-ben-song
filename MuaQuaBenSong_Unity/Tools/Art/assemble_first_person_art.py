@@ -17,7 +17,8 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from first_person_cloth import detail_cloth
-from first_person_skin import stock_skin_atlas
+from first_person_skin import hand_surface_samples, stock_skin_atlas
+import first_person_wrist_detail
 from roll_first_person_sleeves import forearm_wrist_rings, roll_sleeves
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "MuaQuaBenSong_SinhCanh/Source"))
@@ -274,6 +275,13 @@ def main():
         forearm = prepare_tripo_forearm(donor)
 
     def skin_atlas(bitmap, semantic):
+        if semantic == "Color":
+            # Sample the final color on each hand when matching the new wrist skin.
+            if left_atlas is not None:
+                bitmap = left_atlas(bitmap, semantic)
+            samples = hand_surface_samples(rig, bitmap.size)
+            atlas = stock_skin_atlas(bitmap, semantic, wrists, forearm, wrist_samples=samples)
+            return first_person_wrist_detail.dorsal_hand_hairs(atlas, samples)
         atlas = stock_skin_atlas(bitmap, semantic, wrists, forearm)
         return left_atlas(atlas, semantic) if left_atlas is not None else atlas
 
@@ -285,7 +293,7 @@ def main():
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
-        "changes": "Rolled olive cuffs with photographed Stretch Poplin cotton (colormass and Rico Cilliers, Poly Haven CC0), tapered forearms, calibrated skin roughness and replaced visual exterior."}
+        "changes": "Rolled olive cuffs with photographed Stretch Poplin cotton (colormass and Rico Cilliers, Poly Haven CC0), tapered forearms, corrected wrist skin tone with fine hair, wrist folds and subtle veins, calibrated skin roughness and replaced visual exterior."}
     if args.left_hand:
         credits = out.d["asset"]["extras"]
         credits["credits"].append({"title": args.left_hand.name, "source": "User-selected Tripo Studio left hand"})

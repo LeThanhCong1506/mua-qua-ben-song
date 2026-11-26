@@ -1,10 +1,14 @@
 """Preserve the BURNER hands and bake skin onto the exposed forearms."""
 
+from dataclasses import dataclass
+
 import numpy as np
 from PIL import Image, ImageFilter
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
-from tripo_left_hand_texture import _read_texture, _sample
+from first_person_wrist_detail import wrist_detail
+from roll_first_person_sleeves import ring_data
+from tripo_left_hand_texture import _rasterize, _read_texture, _sample
 
 
 U_MIN, U_MAX = .08, .92
@@ -12,6 +16,16 @@ V_MIN, V_MAX = .05, .49
 ARM_JOIN_V = .075
 WRIST_STRIPS = {"left": (.505, .517), "right": (.524, .536)}
 HAND_SURFACE_V = (.548, .872)
+WRIST_BLEND_LENGTH = .034
+
+
+@dataclass(frozen=True)
+class HandSurfaceSamples:
+    rows: np.ndarray
+    columns: np.ndarray
+    distance: np.ndarray
+    around: np.ndarray
+    dorsal: np.ndarray
 
 
 def _smoothstep(values):
@@ -177,12 +191,103 @@ def _tune_hand_surface(bitmap):
     return Image.fromarray(pixels)
 
 
-def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None):
+def hand_surface_samples(rig, size):
+    """Locate hand atlas texels relative to each authored wrist opening."""
+    data, faces, wrists = ring_data(rig)
+    positions, normals, uv = (data[key] for key in ("POSITION", "NORMAL", "TEXCOORD_0"))
+    result = {}
+    for side, wrist in wrists.items():
+        side_faces = faces[(positions[faces, 0] * wrist["wrist"][0] > 0).all(axis=1)]
+        row, col, vertices, weights = _rasterize(uv, side_faces, size)
+        boundary = positions[wrist["segments"][:, 0]]
+        origin = boundary.mean(axis=0)
+        points = np.einsum("ij,ijk->ik", weights, positions[vertices]) - origin
+        direction = wrist["direction"]
+        up = wrist["up"]
+        across = wrist["side"]
+        angles = (np.arctan2(points @ across, -points @ up) - wrist["start_angle"]) % (2 * np.pi)
+        boundary_depth = (boundary - origin) @ direction
+        ring_depth = np.interp(angles, wrist["angles"], np.r_[boundary_depth, boundary_depth[0]])
+        surface_normals = np.einsum("ij,ijk->ik", weights, normals[vertices])
+        dorsal = (surface_normals @ up) / np.maximum(1e-6, np.linalg.norm(surface_normals, axis=1))
+        result[side] = HandSurfaceSamples(
+            row, col, points @ direction - ring_depth, angles / (2 * np.pi), dorsal)
+    return result
+
+
+def _wrist_shadow_lift(original, samples, target):
+    """Measure axial and angular shading at the wrist, independent of creases."""
+    # Bin by geometry, not UV proximity, to handle the original wrist islands.
+    rings, sectors = 29, 32
+    ring = (samples.distance + .006) / .002
+    sector = samples.around * sectors
+    sampled = (ring >= 0) & (ring < rings - 1)
+    index = (np.rint(ring[sampled]).astype(int) * sectors
+             + np.rint(sector[sampled]).astype(int) % sectors)
+    area = rings * sectors
+    rgb = original[samples.rows[sampled], samples.columns[sampled]]
+
+    def filtered(weights):
+        histogram = np.bincount(index, weights=weights, minlength=area).astype(float).reshape(rings, sectors)
+        return gaussian_filter(histogram, (1.35, 1.45), mode=("nearest", "wrap"))
+
+    counts = filtered(None)
+    channels = np.stack([filtered(rgb[:, channel]) for channel in range(3)], axis=-1)
+    mean = channels / np.maximum(1, counts[:, :, None])
+    reference = channels[18:26].sum(axis=0) / np.maximum(1, counts[18:26].sum(axis=0)[:, None])
+    local_target = .73 * target + .27 * reference
+    lift = np.clip(local_target - mean, 0, [43, 34, 29])
+    lift *= (counts[:, :, None] > 2)
+
+    active = samples.distance < WRIST_BLEND_LENGTH
+    location = np.stack((np.clip(ring[active], 0, rings - 1), sector[active]))
+    amount = np.stack([
+        map_coordinates(lift[:, :, channel], location, order=1, mode="grid-wrap")
+        for channel in range(3)
+    ], axis=1)
+    fade = 1 - _smoothstep((samples.distance[active] - .012) / (WRIST_BLEND_LENGTH - .012))
+    return active, amount * fade[:, None]
+
+
+def _repair_wrist_color(bitmap, hands):
+    """Remove the former cuff's baked shadow without repainting skin detail."""
+    original = np.asarray(bitmap)
+    target = []
+    occupied = np.zeros(original.shape[:2], dtype=bool)
+    for samples in hands.values():
+        occupied[samples.rows, samples.columns] = True
+        nearby = (samples.distance > .031) & (samples.distance < .049)
+        target.append(original[samples.rows[nearby], samples.columns[nearby]])
+    tone = np.median(np.concatenate(target), axis=0)
+    corrected = original.copy()
+    guard = max(2, round(bitmap.width / 512))
+    for samples in hands.values():
+        active, lift = _wrist_shadow_lift(original, samples, tone)
+        row, col = samples.rows[active], samples.columns[active]
+        y0, y1 = max(0, row.min() - guard), row.max() + guard + 1
+        x0, x1 = max(0, col.min() - guard), col.max() + guard + 1
+        crop = np.s_[y0:y1, x0:x1]
+        region = original[crop]
+        delta = np.zeros(region.shape, dtype=np.float32)
+        inside = np.zeros(region.shape[:2], dtype=bool)
+        key = (row - y0, col - x0)
+        delta[key] = lift
+        inside[key] = True
+        # Extend the same offset over nearby UV padding for filtered samples
+        # at the actual wrist seam. Never use this to alter other skin texels.
+        distance, nearest = distance_transform_edt(~inside, return_indices=True)
+        margin = ~occupied[crop] & (distance <= guard)
+        delta[margin] = delta[tuple(axis[margin] for axis in nearest)]
+        use = inside | margin
+        corrected[crop][use] = np.rint(np.clip(region[use] + delta[use], 0, 255)).astype(np.uint8)
+    return Image.fromarray(corrected)
+
+
+def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None, *, wrist_samples=None):
     """Extend stock skin across the wrists, adding authored donor detail if given."""
     if semantic == "Surface":
         bitmap = _tune_hand_surface(bitmap)
-    atlas = bitmap.copy()
-    w, h = atlas.size
+    w, h = bitmap.size
     x0, x1 = (round(u * (w - 1)) for u in (U_MIN, U_MAX))
     y0, y1 = (round(v * (h - 1)) for v in (V_MIN, V_MAX))
     width = x1 - x0 + 1
@@ -190,13 +295,24 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None):
     original = np.asarray(bitmap)
     edges = {side: _wrist_edge(original, u, ring) for side, ring in wrist_rings.items()}
     wrist_tone = np.median(np.concatenate(list(edges.values())), axis=0)
+    repair_wrist = semantic == "Color" and wrist_samples is not None
+    if repair_wrist:
+        bitmap = _repair_wrist_color(bitmap, wrist_samples)
+        edges = {side: _wrist_edge(np.asarray(bitmap), u, ring) for side, ring in wrist_rings.items()}
+    atlas = bitmap.copy()
     height = y1 - y0 + 1
     arm_start = round(ARM_JOIN_V * (h - 1)) - y0
     length = np.linspace(V_MIN, V_MAX, height)
-    # At the wrist, ease from the darker, authored cuff shade into exposed skin.
     t = _smoothstep((length - ARM_JOIN_V) / .16)[:, None, None]
     if semantic == "Color":
-        bare = wrist_tone + (.33 + .67 * t) * np.array([27, 19, 15])
+        mature_tone = wrist_tone + np.array([27, 19, 15])
+        if repair_wrist:
+            # Begin beside the corrected join and retain the exposed forearm's
+            # established tone close to the presently rolled cuff.
+            join_tone = np.median(np.concatenate(list(edges.values())), axis=0)
+        else:
+            join_tone = wrist_tone + .33 * np.array([27, 19, 15])
+        bare = join_tone + t * (mature_tone - join_tone)
     elif semantic == "Surface":
         bare = np.array([255, wrist_tone[1], wrist_tone[2]])
     elif semantic == "Normal":
@@ -204,7 +320,7 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None):
     else:
         raise ValueError(f"Unknown skin texture semantic {semantic!r}")
 
-    bare = np.broadcast_to(bare, (height, width, 3)).copy()
+    bare = np.broadcast_to(bare, (height, width, 3)).astype(float, copy=True)
     if forearm is not None and semantic in forearm:
         rows = (length - ARM_JOIN_V) / (V_MAX - ARM_JOIN_V)
         detail = t * _resize_detail(forearm[semantic], width, rows)
@@ -213,11 +329,18 @@ def stock_skin_atlas(bitmap, semantic, wrist_rings, forearm=None):
         else:
             bare[:, :, 1:2] += detail
     guard = max(2, round(w / 340))
+    arm_edge = bare[arm_start].copy()
+    # The separate wrist strips cover the first 6.5% of the exposed arm.
+    # Sample the same physical station on each side of their UV boundary.
+    join_station = .065
+    row_fraction = np.clip((np.arange(height) - arm_start) / (height - 1 - arm_start), 0, 1)
+    arm_stations = join_station + (1 - join_station) * row_fraction
+    bare += wrist_detail(semantic, width, arm_stations)
     _paste_band(atlas, bare, x0, y0, width, height, guard)
-    arm_edge = bare[arm_start]
     for side, (start, end) in WRIST_STRIPS.items():
         first, last = (round(v * (h - 1)) for v in (start, end))
         mix = _smoothstep(np.linspace(0, 1, last - first + 1))[:, None, None]
         band = edges[side] * (1 - mix) + arm_edge * mix
+        band += wrist_detail(semantic, width, np.linspace(0, join_station, len(band)))
         _paste_band(atlas, band, x0, first, width, len(band), max(2, round(w / 720)))
     return atlas
