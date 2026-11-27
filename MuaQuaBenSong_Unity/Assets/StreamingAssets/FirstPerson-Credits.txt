@@ -15,3 +15,14 @@ AK-47 — Mateusz Woliński (jeandiz)
 https://sketchfab.com/3d-models/ak-47-c73d1429d16e4a02b48025046e20db50
 Sketchfab Standard — https://sketchfab.com/licenses
 Mẫu do người dùng cung cấp, đã tối ưu lưới và gắn các chi tiết chuyển động vào bộ tay góc nhìn thứ nhất.
+
+Âm thanh góc nhìn thứ nhất
+
+Félix Blume thu tiếng AK-47 ngoài trời ở California. Ba âm thanh bắn trong game được cắt từ ba phát khác nhau và chỉnh độ dài đuôi âm.
+https://freesound.org/people/felix.blume/sounds/136399/
+
+serøutōnin--deprivəd thu và phối tiếng thay băng từ các mẫu airsoft. Bản trong game tách hai âm tháo và lắp để đồng bộ với hoạt ảnh.
+https://freesound.org/s/674742/
+
+Hai bản ghi được phát hành theo CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/

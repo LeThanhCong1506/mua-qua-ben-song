@@ -9,6 +9,7 @@ public sealed partial class BenSongFirstPersonView
     [Header("Âm thanh góc nhìn thứ nhất")]
     [SerializeField] AudioClip[] reportVariations;
     [SerializeField] AudioClip releaseSound, seatSound, returnSound;
+    [SerializeField] AudioClip magazineSeatFoley;
     [SerializeField, Range(0f, 1f)] float effectsVolume = .68f;
 
     public int Magazine { get; private set; } = MagazineSize;
@@ -131,7 +132,8 @@ public sealed partial class BenSongFirstPersonView
             if (sound && from < phase && to >= phase) foley.PlayOneShot(sound, .75f);
         }
         Cue(.13f, releaseSound);
-        Cue(.61f, seatSound);
+        if (UsesClips && magazineSeatFoley) Cue(.28f, magazineSeatFoley);
+        else Cue(.61f, seatSound);
         Cue(.69f, returnSound);
     }
 
