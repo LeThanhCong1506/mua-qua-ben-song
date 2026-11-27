@@ -140,9 +140,9 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         aimDriftPhase = Mathf.Repeat(aimDriftPhase + dt * (Cycle / 32f), Cycle);
         if (navigation && aim > 0f)
         {
-            float still = navigation.Posture == XemBenSong.Stance.Crouched ? .0487872f : .1324224f;
-            float target = navigation.Posture == XemBenSong.Stance.Prone ? .0022176f :
-                Mathf.Lerp(still, .270072f, walkWeight / .68f);
+            float still = navigation.Posture == XemBenSong.Stance.Crouched ? .05854464f : .15890688f;
+            float target = navigation.Posture == XemBenSong.Stance.Prone ? .00266112f :
+                Mathf.Lerp(still, .3240864f, walkWeight / .68f);
             aimDriftDegrees = Mathf.MoveTowards(aimDriftDegrees, target, .40f * dt);
         }
         else aimDriftDegrees = 0f;
@@ -376,7 +376,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
     void ApplyShotMotion(Vector3 kick)
     {
         if (kick == Vector3.zero) return;
-        kick *= 1.2f;
+        kick *= 1.44f;
         float aim = previewing ? 0f : Mathf.SmoothStep(0f, 1f, aimWeight);
         // Keep the hand contact points together. At eye level favor depth over roll so
         // the silhouette of the moving side detail stays readable against the scenery.
