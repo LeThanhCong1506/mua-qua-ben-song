@@ -50,7 +50,7 @@ def make_materials(scene):
     # The same two-over/two-under source drives the micromesh and the mipmapped flat-panel map.
     with Image.open(ROOT/"References"/"Thot_nan_tre.png") as source:
         fibres=np.asarray(source.convert("RGB"),dtype="f4")/255.
-    size=1536
+    size=2048
     q=(np.arange(size,dtype="f4")+.5)*(COUNT/size)
     s,t=np.meshgrid(q,q)
     rng=np.random.default_rng(16394)
@@ -65,7 +65,9 @@ def make_materials(scene):
         roll=.70+.30*edge
         palette=rng.uniform(.84,1.12,COUNT)[lane]
         shift=rng.uniform(0,1,COUNT)[lane]
-        u=(shift+.065*(fringe+.5)+.0015*np.sin(along*.9+shift))%1.
+        # Each strip retains continuous real fibres from the split-bamboo scan.
+        # Integer harmonics keep the slight variation at the edge of the tile seamless.
+        u=(shift+.049*(fringe+.5)+.0018*np.sin(2*math.pi*along*3/COUNT+shift))%1.
         v=(along/COUNT+shift)%1.
         H,W=fibres.shape[:2]
         pigment=fibres[(v*H).astype(int),(u*W).astype(int)]
@@ -76,29 +78,32 @@ def make_materials(scene):
         pigment*=palette[:,:,None]
         bark=relief(s,t,side)
         h=.56*bark+.17*edge+.075*(1-width**2)+.08*(lum-.5)
-        grad.append((width<1,roll,pigment,h))
-    has0,e0,c0,h0=grad[0];has1,e1,c1,h1=grad[1]
+        pore=lum-gaussian_filter(lum,(1.2,4.) if side==0 else (4.,1.2),mode='wrap')
+        grad.append((width<1,roll,pigment,h,pore))
+    has0,e0,c0,h0,p0=grad[0];has1,e1,c1,h1,p1=grad[1]
     is_top=has0 & (~has1|(h0>=h1))
     visible=has0|has1
     color=np.where(is_top[:,:,None],c0,c1)
     height=np.where(is_top,h0,h1)
     edges=np.where(is_top,e0,e1)
+    grain=np.where(is_top,p0,p1)*visible
+    color*=np.clip(1.+grain*.82,.80,1.16)[:,:,None]
     # Gentle self-shadow remains shallow so local lamplight can describe the relief.
     color*=np.clip(.945+.055*height+.04*(edges-1.),.82,1.04)[:,:,None]
     color[~visible]=[.245,.175,.10]
     height=np.where(visible,height,-.62)
     tex=scene.texture("Split bamboo · longitudinal fibres and woven strands",
                       image_bytes(Image.fromarray(np.uint8(np.clip(color*255,0,255))),"JPEG"))
-    filtered=gaussian_filter(height,.58,mode="wrap")
+    filtered=gaussian_filter(height,.72,mode="wrap")+.56*grain
     dy=(np.roll(filtered,-1,axis=0)-np.roll(filtered,1,axis=0))*.5
     dx=(np.roll(filtered,-1,axis=1)-np.roll(filtered,1,axis=1))*.5
-    n=np.stack((-dx*4.9,-dy*4.9,np.ones_like(dx)),axis=-1)
+    n=np.stack((-dx*6.4,-dy*6.4,np.ones_like(dx)),axis=-1)
     n/=np.linalg.norm(n,axis=2,keepdims=True)
     nt=scene.texture("Split bamboo · bevels, fibres and crossing normals",
                      image_bytes(Image.fromarray(np.uint8((n*.5+.5)*255)),"PNG"),"image/png")
     orm=np.zeros((size,size,3),"u1")
     orm[:,:,0]=np.uint8(np.where(visible,np.clip(.83+.13*height+.06*edges,.61,1.),.66)*255)
-    orm[:,:,1]=np.uint8(np.clip(.67+.16*(1.-edges)+.12*(.5-height),.49,.96)*255)
+    orm[:,:,1]=np.uint8(np.clip(.65+.16*(1.-edges)+.12*(.5-height)-.42*grain,.45,.96)*255)
     orm_tex=scene.texture("Split bamboo · ambient exposure and fibre roughness",
                           image_bytes(Image.fromarray(orm),"PNG"),"image/png")
     ids=[]
@@ -173,7 +178,7 @@ def clipped(points,rect):
     return points
 
 
-def weave_face(side,rect,plane,formed,output,phase):
+def weave_face(side,rect,plane,formed,output,phase,strip_offset=(0,0)):
     u0,u1,v0,v1=rect;sx,sy,base=plane
     angle=math.radians(46 if side=="front" else 43)
     co,si=math.cos(angle),math.sin(angle)
@@ -188,7 +193,7 @@ def weave_face(side,rect,plane,formed,output,phase):
         length=math.sqrt(x*x+y*y+z*z)
         pos=(u,v,depth) if side=="front" else (depth,v,-u)
         s,t=phasepos(u,v)
-        return pos,(x/length,y/length,z/length),(s/COUNT,t/COUNT)
+        return pos,(x/length,y/length,z/length),((s+strip_offset[0])/COUNT,(t+strip_offset[1])/COUNT)
     corners=[(u0,v0),(u1,v0),(u1,v1),(u0,v1)]
     if not formed:
         output.polygon(corners,lambda u,v:point(u,v,.00093,0,0))
@@ -230,7 +235,11 @@ def create(path,house):
                 if j>0 and ((side=="front" and i==1) or (side=="right" and i in (3,4))):continue
                 rect=(a,b,c,d);plane=fit_panel(points,normals,side,rect)
                 formed=(side=="front" and i>=3) or (side=="right" and i<=2)
-                weave_face(side,rect,plane,formed,batches[(side,formed)],1.23 if side=="front" else .71)
+                # Twelve strips across and four along repeat the twill geometry.
+                # Shift only by whole repeats so adjacent panels sample different
+                # fibres while colour and physical crossings still coincide.
+                strip_offset=(12*((i+j)%2),4*((2*i+j)%6))
+                weave_face(side,rect,plane,formed,batches[(side,formed)],1.23 if side=="front" else .71,strip_offset)
                 npanels+=1
     # Front transom above the door, behind the protected full-width header. The upper
     # gable and the roof stay on the source model.
