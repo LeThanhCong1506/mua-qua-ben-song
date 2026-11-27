@@ -40,6 +40,7 @@ Shader "BenSong/First Person Smoke"
             {
                 float4 positionCS : SV_POSITION;
                 float4 flow : TEXCOORD0;
+                float eyeDepth : TEXCOORD1;
                 half4 color : COLOR;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -51,6 +52,7 @@ Shader "BenSong/First Person Smoke"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 float3 positionWS = TransformObjectToWorld(input.position);
                 output.positionCS = TransformWorldToHClip(positionWS);
+                output.eyeDepth = -TransformWorldToView(positionWS).z;
                 float3 world = GetAbsolutePositionWS(positionWS);
                 // Overlapping strips sample the same rising flow at their shared height.
                 float height = dot(world, float3(0.37, 4.8, 0.23)) - _TimeParameters.x * 0.21;
@@ -62,10 +64,18 @@ Shader "BenSong/First Person Smoke"
             half4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                half2 masks = SAMPLE_TEXTURE2D(_Density, sampler_Density, input.flow.xz).rg;
+                // Bend the shared density field rather than sliding the whole strip.
+                float2 uv = input.flow.xz;
+                uv.x += .075 * sin(uv.y * 5.6 + _TimeParameters.x * .47);
+                half2 masks = SAMPLE_TEXTURE2D(_Density, sampler_Density, uv).rg;
+                half brokenEdge = SAMPLE_TEXTURE2D(_Density, sampler_Density,
+                    float2(.5 + (uv.x - .5) * .76, uv.y * 1.83 - _TimeParameters.x * .11)).g;
                 float endDistance = min(input.flow.y, 1.0 - input.flow.y);
-                half density = lerp(masks.r, masks.g, input.flow.w) * smoothstep(0.0, 0.30, endDistance);
-                return half4(input.color.rgb, input.color.a * density);
+                half density = lerp(masks.r, masks.g, input.flow.w) * (.61 + .54 * brokenEdge)
+                    * smoothstep(0.0, .27, endDistance);
+                float sceneDepth = LinearEyeDepth(LoadCameraDepth(uint2(input.positionCS.xy)), _ZBufferParams);
+                half softContact = saturate((sceneDepth - input.eyeDepth) / .075);
+                return half4(input.color.rgb, input.color.a * density * softContact);
             }
             ENDHLSL
         }

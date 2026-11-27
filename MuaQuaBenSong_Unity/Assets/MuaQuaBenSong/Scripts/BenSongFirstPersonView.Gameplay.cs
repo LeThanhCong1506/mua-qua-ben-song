@@ -69,6 +69,7 @@ public sealed partial class BenSongFirstPersonView
     {
         ResetAim();
         ClearMuzzleSmoke();
+        if (casingParticles) casingParticles.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
         if (reports) reports.Stop();
         if (foley) foley.Stop();
     }
@@ -101,6 +102,7 @@ public sealed partial class BenSongFirstPersonView
             {
                 Magazine--;
                 StartAction(Pose.Fire);
+                EmitCasing();
                 smokeShotPending = true;
                 if (reports && reportVariations != null && reportVariations.Length > 0)
                 {
@@ -166,6 +168,5 @@ public sealed partial class BenSongFirstPersonView
         float weight = Mathf.SmoothStep(0f, 1f, aimWeight);
         motion.SetLocalPositionAndRotation(motion.localPosition + weight * aimTranslation,
             Quaternion.Slerp(Quaternion.identity, aimCorrection, weight) * motion.localRotation);
-        if (flash && current == Pose.Fire && UsesClips) flash.position = authoredClips.FlashAnchor.position;
     }
 }

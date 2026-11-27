@@ -23,6 +23,7 @@ public sealed class BenSongViewClipsEditor : Editor
             Property("accessoryCm", "Vị trí băng đạn");
             Property("accessoryEuler", "Góc xoay băng đạn");
             Property("accessoryScale", "Tỉ lệ băng đạn");
+            Property("sliderTravelCm", "Biên độ cần gạt khi bắn (cm)");
         }
         bool changed = serializedObject.ApplyModifiedProperties();
 
@@ -37,6 +38,7 @@ public sealed class BenSongViewClipsEditor : Editor
         EditorGUILayout.Space();
         EditorGUILayout.BeginHorizontal();
         if (GUILayout.Button("Xem cầm")) StartPreview(parent, BenSongFirstPersonView.Pose.Hold, .15f);
+        if (GUILayout.Button("Xem bắn")) StartPreview(parent, BenSongFirstPersonView.Pose.Fire, .08f);
         if (GUILayout.Button("Xem nạp")) StartPreview(parent, BenSongFirstPersonView.Pose.Reload, .35f);
         EditorGUILayout.EndHorizontal();
         if (preview)

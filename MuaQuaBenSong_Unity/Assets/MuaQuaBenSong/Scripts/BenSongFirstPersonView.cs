@@ -137,7 +137,6 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         float duration = Duration(current);
         AdvanceShotMotion(ref shotOffset, ref shotVelocity, dt);
         Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn, sprintWeight);
-        if (aimWeight > 0f) FrameAim();
         UpdateMuzzleSmoke();
         if (current == Pose.Hold) return;
         AdvanceAction(dt, duration);
@@ -306,12 +305,14 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
             var velocity = pose == Pose.Fire ? ShotImpulse(.618034f) : Vector3.zero;
             AdvanceShotMotion(ref kick, ref velocity, t * Duration(pose));
         }
-        offset += new Vector3(.0035f * kick.z, .005f * kick.y, -.042f * kick.x);
-        angles += new Vector3(-4.4f * kick.y, .75f * kick.z, 1.2f * kick.z);
         if (UsesClips)
         {
             carryRest.Apply(motion, carryPivot, offset, angles);
-            authoredClips.Sample(pose, t, breathing / Cycle);
+            authoredClips.Sample(pose, t, breathing / Cycle, previewing ? 0f : Time.deltaTime);
+            // Solve the rest framing first. Otherwise entering aim mid-shot can bake the
+            // displaced pose into the optical alignment until the entire burst finishes.
+            if (!previewing && aimWeight > 0f) FrameAim();
+            ApplyShotMotion(kick);
             if (flash && pose == Pose.Fire) flash.position = authoredClips.FlashAnchor.position;
             // Flash is a visual accent only, synchronized to seconds from the action start.
             SampleFlash(pose, t * authoredClips.Duration(pose));
@@ -333,7 +334,21 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
 
         carryRest.Apply(motion, carryPivot, offset, angles);
         supportRest.Apply(support, supportPivot, handOffset, handAngles);
+        ApplyShotMotion(kick);
         SampleFlash(pose, t * FireSeconds);
+    }
+
+    void ApplyShotMotion(Vector3 kick)
+    {
+        if (kick == Vector3.zero) return;
+        float aim = previewing ? 0f : Mathf.SmoothStep(0f, 1f, aimWeight);
+        // Keep the hand contact points together. At eye level favor depth over roll so
+        // the silhouette of the moving side detail stays readable against the scenery.
+        float angularTravel = Mathf.Lerp(1f, .59f, aim);
+        var offset = new Vector3(.0045f * kick.z, .004f * kick.y,
+            -Mathf.Lerp(.053f, .041f, aim) * kick.x);
+        var angles = new Vector3(-4.9f * kick.y, .85f * kick.z, 1.5f * kick.z) * angularTravel;
+        new RestPose(motion).Apply(motion, carryPivot, offset, angles);
     }
 
     void SampleFlash(Pose pose, float seconds)

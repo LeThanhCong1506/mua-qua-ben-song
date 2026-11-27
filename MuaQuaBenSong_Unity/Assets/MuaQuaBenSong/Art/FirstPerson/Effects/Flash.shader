@@ -58,8 +58,9 @@ Shader "BenSong/First Person Flash"
             float4 Frag(Varyings i) : SV_Target
             {
                 float2 p = i.uv;
-                // A fresh asymmetric silhouette for each flash; a small hot centre survives the envelope last.
-                float2 q = p + 0.065 * sin(p.yx * float2(7.4, 9.1) + _Phase) * length(p);
+                float cooling = 1 - sqrt(saturate(_Gain));
+                float2 q = p - float2(.055, .026) * (1 + cooling);
+                q += .085 * sin(p.yx * float2(7.4, 9.1) + _Phase + cooling * 2) * length(p);
                 float r = length(q);
                 float2 direction = q / max(r, 0.001);
                 // Irregular tongues of light, with a wider soft base around the hot core.
@@ -72,10 +73,12 @@ Shader "BenSong/First Person Flash"
                 float reach = 0.19 + dot(pow(primary, 9.0), tonguesLength)
                                    + dot(pow(secondary, 16.0), float2(0.26, 0.33));
                 float tongues = 1 - smoothstep(0.25, 1.0, r / reach);
-                float glow = exp2(-12 * dot(p,p)) * (1 - smoothstep(0.65, 0.96, r));
-                float core = 1 - smoothstep(0.025, 0.27, r);
-                float3 light = float3(1.0, 0.22, 0.035) * (0.28 * tongues + 0.055 * glow)
-                             + float3(1.0, 0.87, 0.62) * core;
+                float2 haloUV = (q - float2(.12, .03)) * float2(.84, 1.28);
+                float glow = exp2(-9 * dot(haloUV,haloUV)) * (1 - smoothstep(.57, .96, length(p)));
+                float2 coreUV = q * float2(.91, 1.28);
+                float core = 1 - smoothstep(.015, lerp(.25, .12, cooling), length(coreUV));
+                float3 light = float3(1.0, .26, .045) * (.36 * tongues + .10 * glow)
+                             + float3(1.0, .87, .62) * core;
                 return float4(light * _Luminance * _Gain * GetCurrentExposureMultiplier(), 0);
             }
             ENDHLSL

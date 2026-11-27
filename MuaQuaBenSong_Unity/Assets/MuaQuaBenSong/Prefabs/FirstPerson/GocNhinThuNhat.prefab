@@ -182,6 +182,8 @@ MonoBehaviour:
   magazineSeatFoley: {fileID: 8300000, guid: bb3324c0fbb846f683de1dda15863b28, type: 3}
   returnSound: {fileID: 8300000, guid: c186e01f62b43ab4d939a017e94178de, type: 3}
   effectsVolume: 0.68
+  casingMesh: {fileID: 4300000, guid: 840a6ba4bfb62d54caa863012820311d, type: 2}
+  casingMaterial: {fileID: 2100000, guid: 4d7877ccfb47ef1438b0d7118107dde8, type: 2}
   smokeMaterial: {fileID: 2100000, guid: 66237979e2eb49e9bc673f3b41c3baae, type: 2}
   surfaceMark: {fileID: 2100000, guid: d5e7ecd8108a21343b5be952a8b67607, type: 2}
 --- !u!114 &5311451834083749045
@@ -330,6 +332,7 @@ MonoBehaviour:
   prop: {fileID: 4036737533901269954}
   movingAccessory: {fileID: 8801096901385267921}
   spareAccessory: {fileID: 7380769418580046411}
+  sliderTravelCm: 7.9
   propCm: {x: 0.04, y: 5.2, z: -0.05}
   rightHandCm: {x: 0, y: -1.2, z: 0}
   leftHoldCm: {x: 0, y: 0, z: 0}

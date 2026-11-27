@@ -17,6 +17,8 @@ public sealed class BenSongViewClips : MonoBehaviour
     [SerializeField] Transform prop;
     [SerializeField] Transform movingAccessory;
     [SerializeField] Transform spareAccessory;
+    [SerializeField, Range(0f, 11f), Tooltip("Biên độ hoạt ảnh của chi tiết trượt, tính bằng cm trên model.")]
+    float sliderTravelCm = 7.9f;
     [SerializeField, Tooltip("Dời model theo các trục của đạo cụ, tính bằng cm.")]
     Vector3 propCm;
     [SerializeField, Tooltip("Dời cổ tay phải theo các trục của đạo cụ, tính bằng cm.")]
@@ -96,7 +98,7 @@ public sealed class BenSongViewClips : MonoBehaviour
         graph.Play();
     }
 
-    public void Sample(BenSongFirstPersonView.Pose pose, float actionPhase, float idlePhase)
+    public void Sample(BenSongFirstPersonView.Pose pose, float actionPhase, float idlePhase, float frameSeconds = 0f)
     {
         int active = (int)pose;
         float idleTime = Mathf.Repeat(idlePhase, 1f) * hold.length;
@@ -104,7 +106,7 @@ public sealed class BenSongViewClips : MonoBehaviour
         if (!Application.isPlaying && pose != BenSongFirstPersonView.Pose.Fire)
         {
             Clip(pose).SampleAnimation(gameObject, active == 0 ? idleTime : actionTime);
-            AlignHands(pose, actionPhase, active == 0 ? 0f : 1f);
+            AlignHands(pose, actionPhase, active == 0 ? 0f : 1f, 0f);
             return;
         }
         if (!graph.IsValid()) Initialize();
@@ -114,19 +116,24 @@ public sealed class BenSongViewClips : MonoBehaviour
         // The source clips end on a nearby idle pose. Fade that handoff over two frames.
         float actionWeight = active == 0 ? 0f : Mathf.SmoothStep(0f, 1f,
             (Clip(pose).length - actionTime) / .065f);
+        float sliderWeight = 0f;
         if (pose == BenSongFirstPersonView.Pose.Fire)
         {
             // Only the early hand articulation rides the idle track. The main displacement is continuous across shots.
-            actionWeight = .38f * Ramp(0f, .025f, actionTime) * (1f - Ramp(.05f, .125f, actionTime));
+            actionWeight = .50f * Ramp(0f, .031f, actionTime) * (1f - Ramp(.05f, .125f, actionTime));
+            // The imported shot clip leaves this mesh still. Use an independent curve,
+            // sampled at the frame midpoint so the accent is also readable at low FPS.
+            float sampleTime = actionTime + .5f * Mathf.Clamp(frameSeconds, 0f, .08f);
+            sliderWeight = Ramp(0f, .032f, sampleTime) * (1f - Ramp(.043f, .121f, sampleTime));
         }
         mixer.SetInputWeight(0, 1f - actionWeight);
         mixer.SetInputWeight(1, active == 1 ? actionWeight : 0f);
         mixer.SetInputWeight(2, active == 2 ? actionWeight : 0f);
         graph.Evaluate(0f);
-        AlignHands(pose, actionPhase, actionWeight);
+        AlignHands(pose, actionPhase, actionWeight, sliderWeight);
     }
 
-    void AlignHands(BenSongFirstPersonView.Pose pose, float phase, float actionWeight)
+    void AlignHands(BenSongFirstPersonView.Pose pose, float phase, float actionWeight, float sliderWeight)
     {
         if (!prop || !rightHand || !leftHand || !movingAccessory || !spareAccessory) return;
         if (!restCaptured)
@@ -142,8 +149,12 @@ public sealed class BenSongViewClips : MonoBehaviour
 
         prop.localPosition = propRest + propCm * .01f;
         flashAnchor.localPosition = flashRest + propCm * .01f;
-        if (slider) slider.localPosition = sliderRest +
-            slider.parent.InverseTransformVector(prop.parent.TransformVector(propCm * .01f));
+        if (slider)
+        {
+            // Negative Y in the prop socket is the longitudinal axis in this artwork.
+            var shift = (propCm + Vector3.down * (sliderTravelCm * sliderWeight)) * .01f;
+            slider.localPosition = sliderRest + slider.parent.InverseTransformVector(prop.parent.TransformVector(shift));
+        }
         accessoryRest.Apply(movingAccessory, accessoryCm * .01f, accessoryEuler, accessoryScale);
         spareRest.Apply(spareAccessory, accessoryCm * .01f, accessoryEuler, accessoryScale);
 
