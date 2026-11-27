@@ -39,7 +39,7 @@ Shader "BenSong/First Person Smoke"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float3 uvAndBlend : TEXCOORD0;
+                float4 flow : TEXCOORD0;
                 half4 color : COLOR;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -49,8 +49,12 @@ Shader "BenSong/First Person Smoke"
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output;
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-                output.positionCS = TransformWorldToHClip(TransformObjectToWorld(input.position));
-                output.uvAndBlend = float3(input.uv, 0.5 + 0.5 * sin(_TimeParameters.x * 0.95));
+                float3 positionWS = TransformObjectToWorld(input.position);
+                output.positionCS = TransformWorldToHClip(positionWS);
+                float3 world = GetAbsolutePositionWS(positionWS);
+                // Overlapping strips sample the same rising flow at their shared height.
+                float height = dot(world, float3(0.37, 4.8, 0.23)) - _TimeParameters.x * 0.21;
+                output.flow = float4(input.uv, height, 0.5 + 0.5 * sin(height * 2.7 + _TimeParameters.x * 0.4));
                 output.color = input.color;
                 return output;
             }
@@ -58,9 +62,9 @@ Shader "BenSong/First Person Smoke"
             half4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                // Two slightly different curls share a texture lookup as the smoke disperses.
-                half2 masks = SAMPLE_TEXTURE2D(_Density, sampler_Density, input.uvAndBlend.xy).rg;
-                half density = lerp(masks.r, masks.g, input.uvAndBlend.z);
+                half2 masks = SAMPLE_TEXTURE2D(_Density, sampler_Density, input.flow.xz).rg;
+                float endDistance = min(input.flow.y, 1.0 - input.flow.y);
+                half density = lerp(masks.r, masks.g, input.flow.w) * smoothstep(0.0, 0.30, endDistance);
                 return half4(input.color.rgb, input.color.a * density);
             }
             ENDHLSL

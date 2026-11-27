@@ -50,23 +50,21 @@ public sealed partial class BenSongFirstPersonView
         Vector3 forward = presentation && presentationForward
             ? (presentationForward.position - presentation.position).normalized : transform.forward;
         Vector3 origin = tip.position + forward * .035f;
-        EmitSmoke(origin, forward * .035f, .056f, .088f, remaining, .46f);
-        nextWisp = now + .55f;
+        EmitSmoke(origin, forward, remaining);
+        nextWisp = now + .17f;
     }
 
-    void EmitSmoke(Vector3 origin, Vector3 forwardVelocity, float rise, float width,
-        float lifetime, float opacity)
+    void EmitSmoke(Vector3 origin, Vector3 forward, float lifetime)
     {
         var particle = new ParticleSystem.EmitParams
         {
-            position = origin,
-            velocity = forwardVelocity + Vector3.up * rise
-                + transform.right * Random.Range(-.012f, .018f),
-            startSize = width * Random.Range(.90f, 1.10f),
+            position = origin + Vector3.up * .018f,
+            velocity = forward * .030f + Vector3.up * Random.Range(.056f, .067f)
+                + new Vector3(.012f, 0f, .006f),
+            startSize3D = new Vector3(Random.Range(.044f, .054f), .103f, 1f),
             startLifetime = lifetime,
-            rotation = Random.Range(-60f, 60f),
-            angularVelocity = Random.Range(-14f, 14f),
-            startColor = new Color(.65f, .68f, .70f, opacity)
+            rotation = Random.Range(-6f, 6f),
+            startColor = new Color(.63f, .65f, .67f, .19f)
         };
         muzzleSmoke.Emit(particle, 1);
     }
@@ -84,13 +82,20 @@ public sealed partial class BenSongFirstPersonView
         main.scalingMode = ParticleSystemScalingMode.Shape;
         main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
         main.maxParticles = 32;
+        main.startSize3D = true;
         var emission = system.emission;
         emission.enabled = false;
         var shape = system.shape;
         shape.enabled = false;
         var size = system.sizeOverLifetime;
         size.enabled = true;
-        size.size = new ParticleSystem.MinMaxCurve(2.8f, AnimationCurve.EaseInOut(0f, .33f, 1f, 1f));
+        size.size = new ParticleSystem.MinMaxCurve(2.65f, AnimationCurve.EaseInOut(0f, .38f, 1f, 1f));
+        var noise = system.noise;
+        noise.enabled = true;
+        noise.quality = ParticleSystemNoiseQuality.Low;
+        noise.strength = .013f;
+        noise.frequency = 1.4f;
+        noise.scrollSpeed = .12f;
         var fade = new Gradient();
         fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
             new[] { new GradientAlphaKey(.62f, 0f), new GradientAlphaKey(1f, .07f),
