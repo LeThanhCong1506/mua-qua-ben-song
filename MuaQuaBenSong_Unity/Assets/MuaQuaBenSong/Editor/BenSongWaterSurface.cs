@@ -60,7 +60,9 @@ public static class BenSongWaterSurface
         material.SetColor("_BaseColor", tint);
         material.SetFloat("_BlendMode", 0);
         material.SetFloat("_EnableBlendModePreserveSpecularLighting", 1);
-        material.SetFloat("_ReceivesSSRTransparent", 1);
+        // At water level, screen-space rays lose the bank outside the frame,
+        // leaving a clipped strip of foliage. Use the baked bank and sky reflections.
+        material.SetFloat("_ReceivesSSRTransparent", 0);
         material.SetFloat("_TransparentZWrite", 0);
         HDMaterial.SetSurfaceType(material, true);
         HDMaterial.SetRenderingPass(material, HDMaterial.RenderingPass.Default);

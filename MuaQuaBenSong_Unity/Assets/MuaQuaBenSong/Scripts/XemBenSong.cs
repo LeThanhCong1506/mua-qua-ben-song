@@ -201,12 +201,19 @@ public sealed class XemBenSong : MonoBehaviour
             // Some lift remains in the player's look direction. Never automatically
             // undo a downward mouse correction the player has already supplied.
             recoverableClimb = Mathf.Clamp(recoverableClimb + rise * .68f - Mathf.Max(0f, mousePitch), 0f, 1.35f);
-            float settlingTime = Mathf.Max(0f, dt - Mathf.Max(0f, .20f - timeSinceShot));
+            float previousAge = Mathf.Max(0f, timeSinceShot - .20f);
             timeSinceShot += dt;
+            float age = Mathf.Max(0f, timeSinceShot - .20f);
+            float settlingTime = age - previousAge;
             if (settlingTime > 0f)
             {
                 burstWeight = Mathf.MoveTowards(burstWeight, 0f, 3.5f * settlingTime);
-                float left = recoverableClimb * Mathf.Exp(-6f * settlingTime);
+                // The critically damped return starts at rest. Its interval ratio keeps
+                // the same curve across frame rates and respects any intervening mouse input.
+                const float returnRate = 8f;
+                float remainingFraction = (1f + returnRate * age) / (1f + returnRate * previousAge)
+                    * Mathf.Exp(-returnRate * settlingTime);
+                float left = recoverableClimb * remainingFraction;
                 if (left < .0001f) left = 0f;
                 pitch += recoverableClimb - left;
                 recoverableClimb = left;

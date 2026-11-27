@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 // The river, paddies and six puddles share one small animated slope texture.
@@ -13,7 +15,8 @@ public sealed class BenSongWaterMotion : MonoBehaviour
     static readonly int FineDrift = Shader.PropertyToID("_FineDrift");
     RenderTexture ripples;
     Material animator;
-    Texture[] stills;
+    Material[] animatedSurfaces;
+    readonly List<(MeshRenderer renderer, Material original, Material animated)> bindings = new();
     double nextUpdate;
 
     void OnEnable()
@@ -31,11 +34,24 @@ public sealed class BenSongWaterMotion : MonoBehaviour
         };
         ripples.Create();
         SampleTime(0);
-        stills = new Texture[surfaces.Length];
-        for (int i = 0; i < surfaces.Length; ++i)
+        // A transient texture assigned to the material asset can be serialized as null
+        // when Unity saves during Play. Only the runtime copies receive the animated map.
+        animatedSurfaces = new Material[surfaces.Length];
+        foreach (var renderer in GetComponentsInChildren<MeshRenderer>(true))
         {
-            stills[i] = surfaces[i].GetTexture(Detail);
-            surfaces[i].SetTexture(Detail, ripples);
+            var original = renderer.sharedMaterial;
+            if (!original) continue;
+            int index = Array.IndexOf(surfaces, original);
+            if (index < 0) continue;
+            var animated = animatedSurfaces[index];
+            if (!animated)
+            {
+                animated = new Material(original) { hideFlags = HideFlags.HideAndDontSave };
+                animated.SetTexture(Detail, ripples);
+                animatedSurfaces[index] = animated;
+            }
+            renderer.sharedMaterial = animated;
+            bindings.Add((renderer, original, animated));
         }
         nextUpdate = 0;
     }
@@ -61,12 +77,15 @@ public sealed class BenSongWaterMotion : MonoBehaviour
 
     void OnDisable()
     {
-        if (stills != null)
-            for (int i = 0; i < surfaces.Length; ++i)
-                if (surfaces[i] && surfaces[i].GetTexture(Detail) == ripples)
-                    surfaces[i].SetTexture(Detail, stills[i]);
+        foreach (var binding in bindings)
+            if (binding.renderer && binding.renderer.sharedMaterial == binding.animated)
+                binding.renderer.sharedMaterial = binding.original;
+        bindings.Clear();
+        if (animatedSurfaces != null)
+            foreach (var animated in animatedSurfaces)
+                if (animated) Destroy(animated);
+        animatedSurfaces = null;
         if (ripples) { ripples.Release(); Destroy(ripples); }
         if (animator) Destroy(animator);
-        stills = null;
     }
 }

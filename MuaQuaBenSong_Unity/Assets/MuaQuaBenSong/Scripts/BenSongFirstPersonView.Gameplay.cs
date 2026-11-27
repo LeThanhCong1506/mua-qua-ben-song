@@ -28,8 +28,8 @@ public sealed partial class BenSongFirstPersonView
     float aimWeight, restFov, cooldown;
     int variation;
     bool triggerHeld, requireRelease, haveAimSolution;
-    Quaternion aimCorrection = Quaternion.identity;
-    Vector3 aimTranslation;
+    Quaternion aimCorrection = Quaternion.identity, shotAimCorrection = Quaternion.identity;
+    Vector3 aimTranslation, shotAimTranslation;
 
     void InitializePlayer()
     {
@@ -94,6 +94,7 @@ public sealed partial class BenSongFirstPersonView
 
         WantsPrecision = aim && current != Pose.Reload && !navigation.IsSliding;
         aimWeight = Mathf.MoveTowards(aimWeight, WantsPrecision ? 1f : 0f, dt * (WantsPrecision ? 5.5f : 7f));
+        if (aimWeight == 0f) haveAimSolution = false;
         if (playerCamera && restFov > 0f)
             playerCamera.fieldOfView = Mathf.Lerp(restFov, restFov * .81f, Mathf.SmoothStep(0f, 1f, aimWeight));
 
@@ -123,7 +124,12 @@ public sealed partial class BenSongFirstPersonView
 
     void StartAction(Pose pose)
     {
-        if (pose == Pose.Fire) BeginShotPresentation();
+        if (pose == Pose.Fire)
+        {
+            BeginShotPresentation();
+            shotAimCorrection = aimCorrection;
+            shotAimTranslation = aimTranslation;
+        }
         current = pose;
         elapsed = 0f;
     }
@@ -153,8 +159,11 @@ public sealed partial class BenSongFirstPersonView
         if (!playerCamera || !motion) return;
         var basis = motion.parent;
         if (!basis) return;
-        // Solve off the current idle animation. Preserve the clip's movement during an action.
-        if (current == Pose.Hold || !haveAimSolution)
+        // Keep the initial movement of the shot. Rejoin the moving idle pose before the clip ends.
+        float follow = current == Pose.Hold ? 1f : 0f;
+        if (current == Pose.Fire)
+            follow = Ease(RepeatDelay, Duration(Pose.Fire) * .8f, elapsed);
+        if (follow > 0f || !haveAimSolution)
         {
             if (!presentation || !UsesClips) return;
             Vector3 anchor = basis.InverseTransformPoint(presentation.position);
@@ -162,10 +171,17 @@ public sealed partial class BenSongFirstPersonView
             Vector3 direction = basis.InverseTransformDirection(tip.position - presentation.position);
             Vector3 forward = basis.InverseTransformDirection(playerCamera.transform.forward);
             if (direction.sqrMagnitude < .00001f) return;
-            aimCorrection = Quaternion.FromToRotation(direction, forward);
+            Quaternion liveCorrection = Quaternion.FromToRotation(direction, forward);
             Vector3 target = basis.InverseTransformPoint(playerCamera.transform.position) + forward * .395f;
-            aimTranslation = target - (motion.localPosition + aimCorrection * (anchor - motion.localPosition));
-            haveAimSolution = true;
+            Vector3 liveTranslation = target - (motion.localPosition + liveCorrection * (anchor - motion.localPosition));
+            if (!haveAimSolution)
+            {
+                shotAimCorrection = liveCorrection;
+                shotAimTranslation = liveTranslation;
+                haveAimSolution = true;
+            }
+            aimCorrection = Quaternion.Slerp(shotAimCorrection, liveCorrection, follow);
+            aimTranslation = Vector3.Lerp(shotAimTranslation, liveTranslation, follow);
         }
         float weight = Mathf.SmoothStep(0f, 1f, aimWeight);
         motion.SetLocalPositionAndRotation(motion.localPosition + weight * aimTranslation,
