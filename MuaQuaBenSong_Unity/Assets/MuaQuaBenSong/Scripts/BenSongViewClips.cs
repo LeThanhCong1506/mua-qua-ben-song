@@ -101,7 +101,7 @@ public sealed class BenSongViewClips : MonoBehaviour
         int active = (int)pose;
         float idleTime = Mathf.Repeat(idlePhase, 1f) * hold.length;
         float actionTime = Mathf.Clamp01(actionPhase) * Clip(pose).length;
-        if (!Application.isPlaying)
+        if (!Application.isPlaying && pose != BenSongFirstPersonView.Pose.Fire)
         {
             Clip(pose).SampleAnimation(gameObject, active == 0 ? idleTime : actionTime);
             AlignHands(pose, actionPhase, active == 0 ? 0f : 1f);
@@ -114,6 +114,11 @@ public sealed class BenSongViewClips : MonoBehaviour
         // The source clips end on a nearby idle pose. Fade that handoff over two frames.
         float actionWeight = active == 0 ? 0f : Mathf.SmoothStep(0f, 1f,
             (Clip(pose).length - actionTime) / .065f);
+        if (pose == BenSongFirstPersonView.Pose.Fire)
+        {
+            // Only the early hand articulation rides the idle track. The main displacement is continuous across shots.
+            actionWeight = .38f * Ramp(0f, .025f, actionTime) * (1f - Ramp(.05f, .125f, actionTime));
+        }
         mixer.SetInputWeight(0, 1f - actionWeight);
         mixer.SetInputWeight(1, active == 1 ? actionWeight : 0f);
         mixer.SetInputWeight(2, active == 2 ? actionWeight : 0f);

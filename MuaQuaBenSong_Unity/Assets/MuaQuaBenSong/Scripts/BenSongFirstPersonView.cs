@@ -43,7 +43,13 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
     RestPose carryRest, supportRest;
     Vector3 flashSize, previousPosition;
     Quaternion previousRotation;
-    Vector2 turn, sampledKick, interruptedKick;
+    Vector2 turn;
+    Vector3 shotOffset, shotVelocity;
+    float shotPhase;
+    Renderer flashRenderer;
+    MaterialPropertyBlock flashProperties;
+    static readonly int FlashPhase = Shader.PropertyToID("_Phase");
+    static readonly int FlashGain = Shader.PropertyToID("_Gain");
     Pose current;
     float elapsed, breath, stride, walkWeight, sprintWeight;
     bool ready, previewing;
@@ -91,6 +97,8 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         if (flash)
         {
             flashSize = flash.localScale;
+            flashRenderer = flash.GetComponent<Renderer>();
+            flashProperties ??= new MaterialPropertyBlock();
             flash.gameObject.SetActive(false);
         }
     }
@@ -127,6 +135,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         float rate = UsesClips ? Cycle / authoredClips.HoldSeconds : 1.53f;
         breath = Mathf.Repeat(breath + dt * rate, Cycle);
         float duration = Duration(current);
+        AdvanceShotMotion(ref shotOffset, ref shotVelocity, dt);
         Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn, sprintWeight);
         if (aimWeight > 0f) FrameAim();
         UpdateMuzzleSmoke();
@@ -208,7 +217,6 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
     {
         if (!ready) CaptureRest();
         previewing = ready;
-        interruptedKick = Vector2.zero;
         return ready;
     }
 
@@ -224,8 +232,44 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         transform.GetPositionAndRotation(out previousPosition, out previousRotation);
         current = Pose.Hold;
         elapsed = breath = stride = walkWeight = sprintWeight = 0f;
-        turn = sampledKick = interruptedKick = Vector2.zero;
+        turn = Vector2.zero;
+        shotOffset = shotVelocity = Vector3.zero;
+        shotPhase = 0f;
         ResetAim();
+    }
+
+    void BeginShotPresentation()
+    {
+        shotPhase = Mathf.Repeat(shotPhase + .618034f, 1f);
+        shotVelocity += ShotImpulse(shotPhase);
+    }
+
+    static Vector3 ShotImpulse(float phase)
+    {
+        float variation = Mathf.Sin(phase * Cycle);
+        return new Vector3(65f + 4f * variation, 46f - 3f * variation, 36f * variation);
+    }
+
+    static void AdvanceShotMotion(ref Vector3 position, ref Vector3 velocity, float dt)
+    {
+        if (position.sqrMagnitude + velocity.sqrMagnitude < .000001f)
+        {
+            position = velocity = Vector3.zero;
+            return;
+        }
+        // Each accepted shot adds velocity. The two slower angular channels settle after the translation.
+        DampedStep(ref position.x, ref velocity.x, 22f, 27f, dt);
+        DampedStep(ref position.y, ref velocity.y, 15f, 19f, dt);
+        DampedStep(ref position.z, ref velocity.z, 19f, 23f, dt);
+    }
+
+    static void DampedStep(ref float position, ref float velocity, float damping, float frequency, float dt)
+    {
+        float decay = Mathf.Exp(-damping * dt);
+        float c = Mathf.Cos(frequency * dt), s = Mathf.Sin(frequency * dt) / frequency;
+        float start = position;
+        position = decay * (start * c + (velocity + damping * start) * s);
+        velocity = decay * (velocity * c - (damping * velocity + (damping * damping + frequency * frequency) * start) * s);
     }
 
     static float Ease(float start, float end, float phase)
@@ -255,18 +299,26 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
                 -.025f - .008f * rebound);
             angles += carry * (sprintAngles + new Vector3(1.3f * lift, 1.5f * sway, 2.3f * sway));
         }
+        var kick = shotOffset;
+        if (previewing)
+        {
+            kick = Vector3.zero;
+            var velocity = pose == Pose.Fire ? ShotImpulse(.618034f) : Vector3.zero;
+            AdvanceShotMotion(ref kick, ref velocity, t * Duration(pose));
+        }
+        offset += new Vector3(.0035f * kick.z, .005f * kick.y, -.042f * kick.x);
+        angles += new Vector3(-4.4f * kick.y, .75f * kick.z, 1.2f * kick.z);
         if (UsesClips)
         {
             carryRest.Apply(motion, carryPivot, offset, angles);
             authoredClips.Sample(pose, t, breathing / Cycle);
             if (flash && pose == Pose.Fire) flash.position = authoredClips.FlashAnchor.position;
             // Flash is a visual accent only, synchronized to seconds from the action start.
-            SampleFlash(pose, t * authoredClips.Duration(pose) / FireSeconds);
+            SampleFlash(pose, t * authoredClips.Duration(pose));
             return;
         }
         var handOffset = Vector3.zero;
         var handAngles = Vector3.zero;
-        sampledKick = Vector2.zero;
         if (pose == Pose.Reload)
         {
             float lower = Ease(0f, .34f, t) * (1f - Ease(.61f, 1f, t));
@@ -278,30 +330,24 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
             handOffset = new Vector3(-.055f - .055f * (1f - hand), -.24f, -.056f) * hand;
             handAngles = new Vector3(17f, 3f, 12f) * wrist;
         }
-        else if (pose == Pose.Fire)
-        {
-            sampledKick.x = Ease(0f, .105f, t) * (1f - Ease(.105f, .70f, t));
-            sampledKick.y = Ease(.44f, .70f, t) * (1f - Ease(.70f, 1f, t));
-        }
-        if (pose != Pose.Hold)
-        {
-            float seconds = t * (pose == Pose.Fire ? FireSeconds : ReloadSeconds);
-            sampledKick += interruptedKick * (1f - Ease(0f, .10f, seconds));
-            float kick = sampledKick.x, rebound = sampledKick.y;
-            offset += new Vector3(.003f * kick, .006f * kick, -.045f * kick + .005f * rebound);
-            angles += new Vector3(-5.5f * kick + .9f * rebound, -.7f * kick, .9f * kick);
-        }
 
         carryRest.Apply(motion, carryPivot, offset, angles);
         supportRest.Apply(support, supportPivot, handOffset, handAngles);
-        SampleFlash(pose, t);
+        SampleFlash(pose, t * FireSeconds);
     }
 
-    void SampleFlash(Pose pose, float t)
+    void SampleFlash(Pose pose, float seconds)
     {
         if (!flash) return;
-        bool lit = pose == Pose.Fire && t < .19f;
+        bool lit = pose == Pose.Fire && seconds < .05f;
         if (flash.gameObject.activeSelf != lit) flash.gameObject.SetActive(lit);
-        if (lit) flash.localScale = flashSize * Mathf.Lerp(1f, .46f, Ease(.04f, .19f, t));
+        if (!lit) return;
+        float phase = previewing ? .618034f : shotPhase;
+        float progress = seconds / .05f;
+        flash.localScale = flashSize * (.83f + .25f * phase + .2f * progress);
+        if (!flashRenderer) return;
+        flashProperties.SetFloat(FlashPhase, Cycle * phase + .25f * progress);
+        flashProperties.SetFloat(FlashGain, (1f - progress) * (1f - progress));
+        flashRenderer.SetPropertyBlock(flashProperties);
     }
 }

@@ -77,12 +77,15 @@ public sealed partial class BenSongFirstPersonView
         float x = w * .5f, y = h * .5f;
         if (navigation.GameplayInputActive)
         {
+            Rect viewport = playerCamera ? playerCamera.pixelRect : new Rect(0f, 0f, Screen.width, Screen.height);
+            float centerX = viewport.center.x / scale;
+            float centerY = (Screen.height - viewport.center.y) / scale;
             if (aimWeight < .96f && !navigation.IsSprinting && current != Pose.Reload)
             {
                 float gap = 4f + 3f * walkWeight + (current == Pose.Fire ? 2f : 0f);
                 Color ink = new Color(.94f, .94f, .89f, .68f * (1f - aimWeight));
-                Fill(x-gap-4f, y-.7f, 4f, 1.4f, ink); Fill(x+gap, y-.7f, 4f, 1.4f, ink);
-                Fill(x-.7f, y-gap-4f, 1.4f, 4f, ink); Fill(x-.7f, y+gap, 1.4f, 4f, ink);
+                Fill(centerX-gap-4f, centerY-.7f, 4f, 1.4f, ink); Fill(centerX+gap, centerY-.7f, 4f, 1.4f, ink);
+                Fill(centerX-.7f, centerY-gap-4f, 1.4f, 4f, ink); Fill(centerX-.7f, centerY+gap, 1.4f, 4f, ink);
             }
             if (surfaceUntil > Time.time && playerCamera)
             {
@@ -91,9 +94,16 @@ public sealed partial class BenSongFirstPersonView
                 {
                     float progress = (surfaceUntil - Time.time) / .13f;
                     float size = Mathf.Lerp(4f, 2f, progress);
-                    Fill(point.x*w-size*.5f, (1f-point.y)*h-size*.5f, size, size,
+                    Fill((viewport.x + point.x*viewport.width)/scale-size*.5f,
+                        (Screen.height-viewport.y-point.y*viewport.height)/scale-size*.5f, size, size,
                         new Color(1f, .89f, .68f, progress));
                 }
+            }
+            if (aimWeight > 0f && !navigation.IsSprinting && current != Pose.Reload)
+            {
+                float opacity = Mathf.SmoothStep(0f, 1f, aimWeight);
+                Fill(centerX-1.8f, centerY-1.8f, 3.6f, 3.6f, new Color(.06f, .06f, .05f, .85f*opacity));
+                Fill(centerX-1f, centerY-1f, 2f, 2f, new Color(1f, .98f, .88f, opacity));
             }
             string prompt = string.IsNullOrEmpty(navigation.InteractionNotice) ?
                 navigation.InteractionPrompt : navigation.InteractionNotice;

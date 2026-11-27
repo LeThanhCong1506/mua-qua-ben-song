@@ -4,6 +4,7 @@ Shader "BenSong/First Person Flash"
     {
         _Luminance ("Peak luminance", Float) = 12000
         _Phase ("Lobe rotation (radians)", Float) = 0
+        _Gain ("Flash envelope", Range(0,1)) = 1
     }
     SubShader
     {
@@ -28,6 +29,7 @@ Shader "BenSong/First Person Flash"
             CBUFFER_START(UnityPerMaterial)
                 float _Luminance;
                 float _Phase;
+                float _Gain;
             CBUFFER_END
 
             struct Varyings
@@ -56,22 +58,25 @@ Shader "BenSong/First Person Flash"
             float4 Frag(Varyings i) : SV_Target
             {
                 float2 p = i.uv;
-                float r = length(p);
-                float2 direction = p / max(r, 0.001);
+                // A fresh asymmetric silhouette for each flash; a small hot centre survives the envelope last.
+                float2 q = p + 0.065 * sin(p.yx * float2(7.4, 9.1) + _Phase) * length(p);
+                float r = length(q);
+                float2 direction = q / max(r, 0.001);
                 // Irregular tongues of light, with a wider soft base around the hot core.
                 float3 primary = saturate(float3(dot(direction, float2(0.91, 0.42)),
                                                  dot(direction, float2(-0.69, 0.72)),
                                                  dot(direction, float2(-0.27, -0.96))));
                 float2 secondary = saturate(float2(dot(direction, float2(-0.95, -0.31)),
                                                    dot(direction, float2(0.75, -0.66))));
-                float reach = 0.23 + dot(pow(primary, 12.0), float3(0.68, 0.48, 0.63))
-                                   + dot(pow(secondary, 18.0), float2(0.30, 0.42));
+                float3 tonguesLength = float3(0.57, 0.42, 0.48) + 0.14 * sin(_Phase + float3(0, 2.1, 4.2));
+                float reach = 0.19 + dot(pow(primary, 9.0), tonguesLength)
+                                   + dot(pow(secondary, 16.0), float2(0.26, 0.33));
                 float tongues = 1 - smoothstep(0.25, 1.0, r / reach);
                 float glow = exp2(-12 * dot(p,p)) * (1 - smoothstep(0.65, 0.96, r));
                 float core = 1 - smoothstep(0.025, 0.27, r);
                 float3 light = float3(1.0, 0.22, 0.035) * (0.28 * tongues + 0.055 * glow)
                              + float3(1.0, 0.87, 0.62) * core;
-                return float4(light * _Luminance * GetCurrentExposureMultiplier(), 0);
+                return float4(light * _Luminance * _Gain * GetCurrentExposureMultiplier(), 0);
             }
             ENDHLSL
         }

@@ -119,7 +119,7 @@ public sealed partial class BenSongFirstPersonView
 
     void StartAction(Pose pose)
     {
-        interruptedKick = current == Pose.Fire ? sampledKick : Vector2.zero;
+        if (pose == Pose.Fire) BeginShotPresentation();
         current = pose;
         elapsed = 0f;
     }
