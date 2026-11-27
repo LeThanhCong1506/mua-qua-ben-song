@@ -18,11 +18,11 @@ Mẫu do người dùng cung cấp, đã tối ưu lưới và gắn các chi ti
 
 Âm thanh góc nhìn thứ nhất
 
-Félix Blume thu tiếng AK-47 ngoài trời ở California. Ba âm thanh bắn trong game được cắt từ ba phát khác nhau và chỉnh độ dài đuôi âm.
-https://freesound.org/people/felix.blume/sounds/136399/
+Tiếng bắn trong bản thử được trích từ video “Call of Duty: Modern Warfare II - AK-47 Sound Effect” do MBT_Dino 1999 đăng. Quyền tái sử dụng âm thanh này khi phát hành game chưa được xác nhận.
+https://www.youtube.com/watch?v=it6MXcaPZrg
 
 serøutōnin--deprivəd thu và phối tiếng thay băng từ các mẫu airsoft. Bản trong game tách hai âm tháo và lắp để đồng bộ với hoạt ảnh.
 https://freesound.org/s/674742/
 
-Hai bản ghi được phát hành theo CC0 1.0.
+Bản ghi tiếng thay băng được phát hành theo CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/
