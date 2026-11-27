@@ -4,6 +4,10 @@ using UnityEngine.Rendering;
 public sealed partial class BenSongFirstPersonView
 {
     const float SmokeLifetime = 8f;
+    const int SmokeBurstShots = 5;
+    const float BurstPause = .25f;
+    int burstShots;
+    float lastShot;
     [SerializeField] Material smokeMaterial;
     ParticleSystem muzzleSmoke;
     bool smokeShotPending;
@@ -13,15 +17,25 @@ public sealed partial class BenSongFirstPersonView
     {
         bool shot = smokeShotPending;
         smokeShotPending = false;
-        if (!shot && smokeUntil == 0f) return;
-
         float now = Time.time;
-        if (shot && smokeMaterial)
+        if (shot)
+        {
+            burstShots = now - lastShot > Mathf.Max(BurstPause, Time.deltaTime) ? 1
+                : Mathf.Min(burstShots + 1, SmokeBurstShots);
+            lastShot = now;
+            return;
+        }
+        if (burstShots > 0 && now - lastShot < BurstPause) return;
+        bool finishedBurst = burstShots >= SmokeBurstShots;
+        burstShots = 0;
+        if (finishedBurst && smokeMaterial)
         {
             if (!muzzleSmoke) muzzleSmoke = CreateMuzzleSmoke();
             smokeUntil = now + SmokeLifetime;
+            nextWisp = now;
             if (!muzzleSmoke.isPlaying) muzzleSmoke.Play(false);
         }
+        if (smokeUntil == 0f) return;
         if (now >= smokeUntil)
         {
             ClearMuzzleSmoke();
@@ -30,18 +44,14 @@ public sealed partial class BenSongFirstPersonView
 
         float remaining = smokeUntil - now;
         bool wisp = now >= nextWisp && remaining > SmokeLifetime - 1.5f;
-        if (!shot && !wisp) return;
+        if (!wisp) return;
         Transform tip = UsesClips ? authoredClips.FlashAnchor : flash;
         if (!tip) return;
         Vector3 forward = presentation && presentationForward
             ? (presentationForward.position - presentation.position).normalized : transform.forward;
         Vector3 origin = tip.position + forward * .035f;
-        if (shot) EmitSmoke(origin, forward * .19f, .026f, .060f, .85f, .40f);
-        if (wisp)
-        {
-            EmitSmoke(origin, forward * .035f, .056f, .088f, remaining, .46f);
-            nextWisp = now + .55f;
-        }
+        EmitSmoke(origin, forward * .035f, .056f, .088f, remaining, .46f);
+        nextWisp = now + .55f;
     }
 
     void EmitSmoke(Vector3 origin, Vector3 forwardVelocity, float rise, float width,
@@ -100,6 +110,7 @@ public sealed partial class BenSongFirstPersonView
     {
         if (muzzleSmoke) muzzleSmoke.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
         smokeShotPending = false;
+        burstShots = 0;
         smokeUntil = nextWisp = 0f;
     }
 }
