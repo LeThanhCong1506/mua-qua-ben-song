@@ -150,9 +150,9 @@ public sealed class BenSongViewClips : MonoBehaviour
         rightHand.position += prop.TransformDirection(rightHandCm * .01f);
         if (slider && pose == BenSongFirstPersonView.Pose.Reload && reload.name == "RELOAD2")
         {
-            // Match the wider tab on the replacement artwork only during this hand pass.
+            // The prop is tilted here; this offset lifts the hand 7 mm in the player's view.
             float touch = Ramp(.56f, .605f, phase) * (1f - Ramp(.702f, .735f, phase));
-            rightHand.position += prop.TransformVector(new Vector3(-.001f, .0282f, -.006f)) * (touch * actionWeight);
+            rightHand.position += prop.TransformVector(new Vector3(.001f, .0309f, -.0122f)) * (touch * actionWeight);
         }
         leftHand.position += prop.TransformDirection(leftHoldCm * (.01f * (1f - leaveGrip)))
             + movingAccessory.TransformDirection(leftReloadCm * (.01f * contact));
