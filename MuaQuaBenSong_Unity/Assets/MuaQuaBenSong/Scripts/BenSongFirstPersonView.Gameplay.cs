@@ -67,6 +67,7 @@ public sealed partial class BenSongFirstPersonView
     void ReleasePlayer()
     {
         ResetAim();
+        ClearMuzzleSmoke();
         if (reports) reports.Stop();
         if (foley) foley.Stop();
     }
@@ -99,6 +100,7 @@ public sealed partial class BenSongFirstPersonView
             {
                 Magazine--;
                 StartAction(Pose.Fire);
+                smokeShotPending = true;
                 if (reports && reportVariations != null && reportVariations.Length > 0)
                 {
                     AudioClip clip = reportVariations[variation++ % reportVariations.Length];

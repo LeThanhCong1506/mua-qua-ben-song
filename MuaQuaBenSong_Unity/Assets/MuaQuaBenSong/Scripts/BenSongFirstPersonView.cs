@@ -129,6 +129,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         float duration = Duration(current);
         Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn, sprintWeight);
         if (aimWeight > 0f) FrameAim();
+        UpdateMuzzleSmoke();
         if (current == Pose.Hold) return;
         AdvanceAction(dt, duration);
     }
