@@ -52,6 +52,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
     static readonly int FlashGain = Shader.PropertyToID("_Gain");
     Pose current;
     float elapsed, breath, stride, walkWeight, sprintWeight;
+    float aimDriftPhase, aimDriftDegrees;
     bool ready, previewing;
     bool UsesClips => authoredClips && authoredClips.IsConfigured;
 
@@ -133,7 +134,18 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         TrackCamera(dt);
         if (dt <= 0f) return;
         float rate = UsesClips ? Cycle / authoredClips.HoldSeconds : 1.53f;
-        breath = Mathf.Repeat(breath + dt * rate, Cycle);
+        // The imported hold rolls the whole model. Settle that cycle as the sights come up.
+        float aim = UsesClips ? Mathf.SmoothStep(0f, 1f, aimWeight) : 0f;
+        breath = Mathf.Repeat(breath + dt * rate * (1f - aim), Cycle);
+        aimDriftPhase = Mathf.Repeat(aimDriftPhase + dt * (Cycle / 32f), Cycle);
+        if (navigation && aim > 0f)
+        {
+            float still = navigation.Posture == XemBenSong.Stance.Crouched ? .028f : .076f;
+            float target = navigation.Posture == XemBenSong.Stance.Prone ? 0f :
+                Mathf.Lerp(still, .155f, walkWeight / .68f);
+            aimDriftDegrees = Mathf.MoveTowards(aimDriftDegrees, target, .40f * dt);
+        }
+        else aimDriftDegrees = 0f;
         float duration = Duration(current);
         AdvanceShotMotion(ref shotOffset, ref shotVelocity, dt);
         Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn, sprintWeight);
@@ -231,6 +243,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         transform.GetPositionAndRotation(out previousPosition, out previousRotation);
         current = Pose.Hold;
         elapsed = breath = stride = walkWeight = sprintWeight = 0f;
+        aimDriftPhase = aimDriftDegrees = 0f;
         turn = Vector2.zero;
         shotOffset = shotVelocity = Vector3.zero;
         shotPhase = 0f;
@@ -307,11 +320,16 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         }
         if (UsesClips)
         {
-            carryRest.Apply(motion, carryPivot, offset, angles);
+            float aim = previewing ? 0f : Mathf.SmoothStep(0f, 1f, aimWeight);
+            carryRest.Apply(motion, carryPivot, offset * (1f - aim), angles * (1f - aim));
             authoredClips.Sample(pose, t, breathing / Cycle, previewing ? 0f : Time.deltaTime);
             // Solve the rest framing first. Otherwise entering aim mid-shot can bake the
             // displaced pose into the optical alignment until the entire burst finishes.
-            if (!previewing && aimWeight > 0f) FrameAim();
+            if (aim > 0f)
+            {
+                FrameAim();
+                ApplyAimDrift(aim, step, walking);
+            }
             ApplyShotMotion(kick);
             if (flash && pose == Pose.Fire) flash.position = authoredClips.FlashAnchor.position;
             // Flash is a visual accent only, synchronized to seconds from the action start.
@@ -336,6 +354,23 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         supportRest.Apply(support, supportPivot, handOffset, handAngles);
         ApplyShotMotion(kick);
         SampleFlash(pose, t * FireSeconds);
+    }
+
+    void ApplyAimDrift(float aim, float step, float walking)
+    {
+        if (aimDriftDegrees <= 0f || !playerCamera) return;
+        // A slow, smooth path with different phases on each axis; blend in the current step.
+        float p = aimDriftPhase;
+        float side = .72f * Mathf.Sin(5f*p) + .28f * Mathf.Sin(8f*p + .8f);
+        float lift = .68f * Mathf.Sin(7f*p + 1.2f) + .32f * Mathf.Sin(4f*p - .6f);
+        float footfall = .35f * Mathf.Clamp01(walking / .68f);
+        var angles = new Vector3(-Mathf.Lerp(lift, Mathf.Cos(2f*step), footfall),
+            Mathf.Lerp(side, Mathf.Sin(step), footfall), 0f) * (aim * aimDriftDegrees);
+        // Rotate the model around the eye so the two sight marks continue to read as one.
+        var eye = playerCamera.transform;
+        var rotation = eye.rotation * Quaternion.Euler(angles) * Quaternion.Inverse(eye.rotation);
+        motion.SetPositionAndRotation(eye.position + rotation * (motion.position - eye.position),
+            rotation * motion.rotation);
     }
 
     void ApplyShotMotion(Vector3 kick)
