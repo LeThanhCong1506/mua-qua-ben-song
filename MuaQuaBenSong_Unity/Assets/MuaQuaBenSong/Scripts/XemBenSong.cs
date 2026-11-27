@@ -21,6 +21,7 @@ public sealed class XemBenSong : MonoBehaviour
     const float SlideDuration = .66f;
     const float PrecisionWalkFraction = .68f;
     const float StandingReturnLimit = 1.944f;
+    internal const float StandingShotRecoil = .90f;
 
     public bool GameplayInputActive => isActiveAndEnabled && captured && Application.isFocused &&
         Cursor.lockState == CursorLockMode.Locked && captureFrame != Time.frameCount && Time.timeScale > 0f;
@@ -29,7 +30,7 @@ public sealed class XemBenSong : MonoBehaviour
     public bool IsGrounded => body && body.enabled && body.isGrounded;
     public float HorizontalSpeed { get; private set; }
     public Stance Posture { get; private set; }
-    internal float ShotRecoilScale { get; private set; } = 1f;
+    internal float ShotRecoilScale { get; private set; } = StandingShotRecoil;
     public string InteractionPrompt { get; private set; } = "";
     public string InteractionNotice => Time.unscaledTime < noticeUntil ? notice : "";
 
@@ -137,7 +138,7 @@ public sealed class XemBenSong : MonoBehaviour
         velocity = Vector3.zero;
         slideLeft = verticalSpeed = jumpBuffer = jumpGrace = HorizontalSpeed = 0f;
         Posture = Stance.Standing;
-        ShotRecoilScale = 1f;
+        ShotRecoilScale = StandingShotRecoil;
         IsSprinting = false;
         SetCameraPose();
     }
@@ -331,9 +332,10 @@ public sealed class XemBenSong : MonoBehaviour
 
     void UpdateShotRecoilScale(float dt)
     {
-        float restingScale = Posture == Stance.Prone ? .65f : Posture == Stance.Crouched ? .82f : 1f;
+        float restingScale = Posture == Stance.Prone ? .5525f : Posture == Stance.Crouched ? .697f : StandingShotRecoil;
+        float movingScale = Posture == Stance.Standing ? 1.10f : restingScale * 1.10f;
         float walkFraction = HorizontalSpeed / Mathf.Max(.01f, speed * PrecisionWalkFraction);
-        float targetScale = restingScale * Mathf.SmoothStep(1f, 1.10f, walkFraction);
+        float targetScale = Mathf.SmoothStep(restingScale, movingScale, walkFraction);
         ShotRecoilScale = Mathf.MoveTowards(ShotRecoilScale, targetScale, 1.5f * dt);
     }
 

@@ -253,7 +253,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
     void BeginShotPresentation()
     {
         shotPhase = Mathf.Repeat(shotPhase + .618034f, 1f);
-        float recoilScale = navigation ? navigation.ShotRecoilScale : 1f;
+        float recoilScale = navigation ? navigation.ShotRecoilScale : XemBenSong.StandingShotRecoil;
         shotVelocity += ShotImpulse(shotPhase) * recoilScale;
     }
 
@@ -316,7 +316,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         if (previewing)
         {
             kick = Vector3.zero;
-            var velocity = pose == Pose.Fire ? ShotImpulse(.618034f) : Vector3.zero;
+            var velocity = pose == Pose.Fire ? ShotImpulse(.618034f) * XemBenSong.StandingShotRecoil : Vector3.zero;
             AdvanceShotMotion(ref kick, ref velocity, t * Duration(pose));
         }
         if (UsesClips)
