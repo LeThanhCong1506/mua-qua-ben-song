@@ -83,6 +83,9 @@ public static class BenSongWeather
         var bounce = Component<GlobalIllumination>(profile);
         bounce.enable.Override(true);
         bounce.tracing.Override(RayCastingMode.RayMarching);
+        // The porch cubemap contains a hot oil wick. Use skylight for missing
+        // diffuse rays so a few samples cannot paint red flecks across the wicker.
+        bounce.rayMiss.Override(RayMarchingFallbackHierarchy.Sky);
         bounce.fullResolutionSS.Override(false);
         bounce.quality.Override(ScalableSettingLevelParameter.LevelCount);
         // The HDRP 17 public setters change values while the Volume stack also
