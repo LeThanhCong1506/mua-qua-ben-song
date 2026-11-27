@@ -61,6 +61,48 @@ def optimized_parts(art, packer):
         return type(art)(output)
 
 
+def shape_rear_notch(positions, normals, tangents):
+    """Open the existing rear plate in the authored model's coordinates, retaining its UV seams."""
+    x, y, z = positions.T
+    edited = (abs(x) < .23) & (y > .745) & (z > -1.89) & (z < -1.00)
+    points = positions[edited].astype(float)
+
+    def ramp(low, high, value):
+        t = np.clip((value - low) / (high - low), 0., 1.)
+        return t * t * (3. - 2. * t)
+
+    def shape(points):
+        x, y, z = points.T
+        result = points.copy()
+        # Ease the adjoining surfaces below the opening so they do not fill it
+        # when the camera looks across the plate.
+        rear = ramp(-1.89, -1.78, z) * (1. - ramp(-1.05, -1.00, z))
+        lowering = .033 + .030 * (1. - ramp(-1.37, -1.073, z))
+        result[:, 1] -= ramp(.745, .853, y) * rear * lowering
+        # The source has a small lateral offset. Centre the two inside edges
+        # about the same centreline; beyond the plate shoulders the width stays fixed.
+        offset = x - .0004
+        radius = abs(offset)
+        widened = np.interp(radius, [0., .0075, .0105, .115], [0., .033, .040, .115])
+        widened = np.maximum(widened, radius)
+        lip = ramp(-1.125, -1.083, z) * (1. - ramp(-1.051, -1.015, z))
+        result[:, 0] += np.sign(offset) * (widened - radius) * lip * ramp(.76, .806, y)
+        return result
+
+    vertices, normal, tangent = positions.copy(), normals.copy(), tangents.copy()
+    vertices[edited] = shape(points)
+    # Transform the artist's normals/tangents along with the bevels, including both
+    # sides of every UV seam. Recomputing them from welded faces loses the hard edges.
+    step = .00001
+    jacobian = np.stack([(shape(points + axis) - shape(points - axis)) / (2. * step)
+                         for axis in np.eye(3) * step], axis=-1)
+    n = np.linalg.solve(jacobian.transpose(0, 2, 1), normals[edited, :, None])[:, :, 0]
+    normal[edited] = n / np.linalg.norm(n, axis=1, keepdims=True)
+    t = (jacobian @ tangents[edited, :3, None])[:, :, 0]
+    tangent[edited, :3] = t / np.linalg.norm(t, axis=1, keepdims=True)
+    return vertices, normal, tangent
+
+
 def merge_group(out, exterior, material_index, name, items):
     streams = {key: [] for key in STREAMS}
     triangles = []
@@ -70,10 +112,12 @@ def merge_group(out, exterior, material_index, name, items):
         winding = np.sign(np.linalg.det(linear))
         for primitive in mesh["primitives"]:
             attr = primitive["attributes"]
-            pos = exterior.values(attr["POSITION"]) @ linear.T + local[:3, 3]
-            normal = exterior.values(attr["NORMAL"]) @ np.linalg.inv(linear)
+            pos, normal, tangent = [exterior.values(attr[key]) for key in ("POSITION", "NORMAL", "TANGENT")]
+            if name == "WolinskiExterior":
+                pos, normal, tangent = shape_rear_notch(pos, normal, tangent)
+            pos = pos @ linear.T + local[:3, 3]
+            normal = normal @ np.linalg.inv(linear)
             normal /= np.maximum(1e-12, np.linalg.norm(normal, axis=1, keepdims=True))
-            tangent = exterior.values(attr["TANGENT"])
             tangent_xyz = tangent[:, :3] @ linear.T
             tangent_xyz -= normal * (tangent_xyz * normal).sum(1, keepdims=True)
             tangent_xyz /= np.maximum(1e-12, np.linalg.norm(tangent_xyz, axis=1, keepdims=True))
