@@ -19,6 +19,8 @@ public sealed class XemBenSong : MonoBehaviour
     const float StandingEye = 1.63f;
     const float Gravity = 20f;
     const float SlideDuration = .66f;
+    const float PrecisionWalkFraction = .68f;
+    const float StandingReturnLimit = 1.944f;
 
     public bool GameplayInputActive => isActiveAndEnabled && captured && Application.isFocused &&
         Cursor.lockState == CursorLockMode.Locked && captureFrame != Time.frameCount && Time.timeScale > 0f;
@@ -27,6 +29,7 @@ public sealed class XemBenSong : MonoBehaviour
     public bool IsGrounded => body && body.enabled && body.isGrounded;
     public float HorizontalSpeed { get; private set; }
     public Stance Posture { get; private set; }
+    internal float ShotRecoilScale { get; private set; } = 1f;
     public string InteractionPrompt { get; private set; } = "";
     public string InteractionNotice => Time.unscaledTime < noticeUntil ? notice : "";
 
@@ -38,6 +41,7 @@ public sealed class XemBenSong : MonoBehaviour
     Quaternion authoredRotation;
     float yaw, pitch, eyeHeight, verticalSpeed, slideLeft;
     float pendingClimb, recoverableClimb, burstWeight, timeSinceShot;
+    float shotReturnLimit = StandingReturnLimit;
     float jumpGrace, jumpBuffer, noticeUntil;
     string notice;
     int captureFrame = -1;
@@ -133,6 +137,7 @@ public sealed class XemBenSong : MonoBehaviour
         velocity = Vector3.zero;
         slideLeft = verticalSpeed = jumpBuffer = jumpGrace = HorizontalSpeed = 0f;
         Posture = Stance.Standing;
+        ShotRecoilScale = 1f;
         IsSprinting = false;
         SetCameraPose();
     }
@@ -174,7 +179,8 @@ public sealed class XemBenSong : MonoBehaviour
     internal void AddShotClimb(float aimWeight)
     {
         float rise = Mathf.Lerp(.5184f, 1.2384f, burstWeight);
-        pendingClimb += rise * Mathf.Lerp(1f, .86f, aimWeight);
+        pendingClimb += rise * Mathf.Lerp(1f, .86f, aimWeight) * ShotRecoilScale;
+        shotReturnLimit = Mathf.Max(recoverableClimb, StandingReturnLimit * ShotRecoilScale);
         burstWeight = Mathf.Min(1f, burstWeight + .19f);
         timeSinceShot = 0f;
     }
@@ -200,7 +206,7 @@ public sealed class XemBenSong : MonoBehaviour
             pitch -= rise;
             // Some lift remains in the player's look direction. Never automatically
             // undo a downward mouse correction the player has already supplied.
-            recoverableClimb = Mathf.Clamp(recoverableClimb + rise * .68f - Mathf.Max(0f, mousePitch), 0f, 1.944f);
+            recoverableClimb = Mathf.Clamp(recoverableClimb + rise * .68f - Mathf.Max(0f, mousePitch), 0f, shotReturnLimit);
             float previousAge = Mathf.Max(0f, timeSinceShot - .20f);
             timeSinceShot += dt;
             float age = Mathf.Max(0f, timeSinceShot - .20f);
@@ -297,7 +303,7 @@ public sealed class XemBenSong : MonoBehaviour
             sprint && wish.sqrMagnitude > .04f && grounded;
         float fraction = Posture == Stance.Prone ? .27f : Posture == Stance.Crouched ? .58f :
             wading ? .56f : IsSprinting ? 1.7f : 1f;
-        if (precision) fraction *= .68f;
+        if (precision) fraction *= PrecisionWalkFraction;
         if (IsSliding)
         {
             float progress = 1f - slideLeft / SlideDuration;
@@ -314,12 +320,21 @@ public sealed class XemBenSong : MonoBehaviour
         if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
         var travelled = body.transform.position - feet;
         HorizontalSpeed = new Vector2(travelled.x, travelled.z).magnitude / dt;
+        UpdateShotRecoilScale(dt);
         footsteps?.Travel(world, body.transform.position, HorizontalSpeed * dt, grounded ? 0f : -verticalSpeed,
             body.isGrounded, IsSliding, IsSprinting, Posture, eyeHeight);
         if (IsSliding && (flags & CollisionFlags.Sides) != 0 && HorizontalSpeed < speed * .28f) slideLeft = 0;
         if (body.transform.position.y < authoredStart.y - 12f) PlaceAt(authoredStart, authoredRotation);
         float targetEye = Posture == Stance.Standing ? StandingEye : Posture == Stance.Crouched ? .97f : .46f;
         eyeHeight = Mathf.Lerp(eyeHeight, targetEye, 1f - Mathf.Exp(-16f * dt));
+    }
+
+    void UpdateShotRecoilScale(float dt)
+    {
+        float restingScale = Posture == Stance.Prone ? .65f : Posture == Stance.Crouched ? .82f : 1f;
+        float walkFraction = HorizontalSpeed / Mathf.Max(.01f, speed * PrecisionWalkFraction);
+        float targetScale = restingScale * Mathf.SmoothStep(1f, 1.10f, walkFraction);
+        ShotRecoilScale = Mathf.MoveTowards(ShotRecoilScale, targetScale, 1.5f * dt);
     }
 
     void SetCameraPose() => transform.SetPositionAndRotation(body.transform.position + eyeHeight * Vector3.up,

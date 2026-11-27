@@ -253,7 +253,8 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
     void BeginShotPresentation()
     {
         shotPhase = Mathf.Repeat(shotPhase + .618034f, 1f);
-        shotVelocity += ShotImpulse(shotPhase);
+        float recoilScale = navigation ? navigation.ShotRecoilScale : 1f;
+        shotVelocity += ShotImpulse(shotPhase) * recoilScale;
     }
 
     static Vector3 ShotImpulse(float phase)
