@@ -4,7 +4,7 @@ public sealed partial class BenSongFirstPersonView
 {
     const int MagazineSize = 30;
     const int MaxReserve = 120;
-    const float RepeatDelay = .135f;
+    internal const float RepeatDelay = .105f;
 
     [Header("Âm thanh góc nhìn thứ nhất")]
     [SerializeField] AudioClip[] reportVariations;
@@ -76,6 +76,7 @@ public sealed partial class BenSongFirstPersonView
 
     void TickControls(bool active, bool aim, bool trigger, bool reload, float dt)
     {
+        bool continuingInterval = triggerHeld && cooldown > 0f && dt <= RepeatDelay;
         cooldown -= dt;
         if (!active)
         {
@@ -110,8 +111,9 @@ public sealed partial class BenSongFirstPersonView
                     if (clip) reports.PlayOneShot(clip);
                 }
                 ShowSurfaceContact();
-                // Carry the fraction of a frame across repeated reports. Never replay a backlog on focus.
-                cooldown = RepeatDelay + (triggerHeld ? Mathf.Clamp(cooldown, -RepeatDelay * .8f, 0f) : 0f);
+                navigation.AddShotClimb(aimWeight);
+                // Carry ordinary frame overshoot. Start a fresh interval after a hitch or reload.
+                cooldown = RepeatDelay + (continuingInterval ? cooldown : 0f);
             }
             else if (!triggerHeld && foley && seatSound) foley.PlayOneShot(seatSound, .22f);
         }

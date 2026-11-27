@@ -103,6 +103,10 @@ public sealed class BenSongViewClips : MonoBehaviour
         int active = (int)pose;
         float idleTime = Mathf.Repeat(idlePhase, 1f) * hold.length;
         float actionTime = Mathf.Clamp01(actionPhase) * Clip(pose).length;
+        // The hand articulation and slider curves were authored for a 135 ms cycle.
+        const float shotPlaybackSpeed = .135f / BenSongFirstPersonView.RepeatDelay;
+        if (pose == BenSongFirstPersonView.Pose.Fire)
+            actionTime = Mathf.Min(actionTime * shotPlaybackSpeed, fire.length);
         if (!Application.isPlaying && pose != BenSongFirstPersonView.Pose.Fire)
         {
             Clip(pose).SampleAnimation(gameObject, active == 0 ? idleTime : actionTime);
@@ -123,7 +127,7 @@ public sealed class BenSongViewClips : MonoBehaviour
             actionWeight = .50f * Ramp(0f, .031f, actionTime) * (1f - Ramp(.05f, .125f, actionTime));
             // The imported shot clip leaves this mesh still. Use an independent curve,
             // sampled at the frame midpoint so the accent is also readable at low FPS.
-            float sampleTime = actionTime + .5f * Mathf.Clamp(frameSeconds, 0f, .08f);
+            float sampleTime = actionTime + .5f * Mathf.Min(frameSeconds * shotPlaybackSpeed, .08f);
             sliderWeight = Ramp(0f, .032f, sampleTime) * (1f - Ramp(.043f, .121f, sampleTime));
         }
         mixer.SetInputWeight(0, 1f - actionWeight);

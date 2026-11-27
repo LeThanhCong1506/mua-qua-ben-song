@@ -37,6 +37,7 @@ public sealed class XemBenSong : MonoBehaviour
     Vector3 velocity, slideDirection, authoredStart;
     Quaternion authoredRotation;
     float yaw, pitch, eyeHeight, verticalSpeed, slideLeft;
+    float pendingClimb, recoverableClimb, burstWeight, timeSinceShot;
     float jumpGrace, jumpBuffer, noticeUntil;
     string notice;
     int captureFrame = -1;
@@ -99,6 +100,7 @@ public sealed class XemBenSong : MonoBehaviour
 
     void ReleaseMouse()
     {
+        ResetShotClimb();
         if (captured)
         {
             footsteps?.Reset();
@@ -114,6 +116,7 @@ public sealed class XemBenSong : MonoBehaviour
 
     void PlaceAt(Vector3 eye, Quaternion rotation)
     {
+        ResetShotClimb();
         footsteps?.Reset();
         body.enabled = false;
         var feet = eye - Vector3.up * StandingEye;
@@ -158,15 +161,59 @@ public sealed class XemBenSong : MonoBehaviour
                     PlaceAt(viewpoints[i].position, viewpoints[i].rotation);
         }
         bool precise = view && view.WantsPrecision;
-        float sensitivity = mouseSensitivity * (precise ? .68f : 1f);
-        yaw += Input.GetAxisRaw("Mouse X") * sensitivity;
-        pitch = Mathf.Clamp(pitch - Input.GetAxisRaw("Mouse Y") * sensitivity, -85f, 85f);
+        var mouse = new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y"));
+        UpdateLook(mouse, precise, Time.deltaTime);
         var axes = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         MovePlayer(axes, Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift),
             Input.GetKeyDown(KeyCode.Space), Input.GetKeyDown(KeyCode.C), Input.GetKeyDown(KeyCode.LeftControl),
             precise, Time.deltaTime);
-        SetCameraPose();
+        transform.position = body.transform.position + eyeHeight * Vector3.up;
         UpdateInteraction();
+    }
+
+    internal void AddShotClimb(float aimWeight)
+    {
+        float rise = Mathf.Lerp(.36f, .86f, burstWeight);
+        pendingClimb += rise * Mathf.Lerp(1f, .86f, aimWeight);
+        burstWeight = Mathf.Min(1f, burstWeight + .19f);
+        timeSinceShot = 0f;
+    }
+
+    void ResetShotClimb()
+    {
+        pendingClimb = recoverableClimb = burstWeight = timeSinceShot = 0f;
+    }
+
+    void UpdateLook(Vector2 mouse, bool precise, float dt)
+    {
+        const float pitchLimit = 85f;
+        float sensitivity = mouseSensitivity * (precise ? .68f : 1f);
+        yaw += mouse.x * sensitivity;
+        float mousePitch = -mouse.y * sensitivity;
+
+        if (pendingClimb > 0f || recoverableClimb > 0f || burstWeight > 0f)
+        {
+            float rise = pendingClimb * (1f - Mathf.Exp(-23f * dt));
+            if (pendingClimb - rise < .0001f) rise = pendingClimb;
+            pendingClimb -= rise;
+            rise = Mathf.Min(rise, Mathf.Max(0f, pitch + pitchLimit));
+            pitch -= rise;
+            // Some lift remains in the player's look direction. Never automatically
+            // undo a downward mouse correction the player has already supplied.
+            recoverableClimb = Mathf.Clamp(recoverableClimb + rise * .68f - Mathf.Max(0f, mousePitch), 0f, 1.35f);
+            float settlingTime = Mathf.Max(0f, dt - Mathf.Max(0f, .20f - timeSinceShot));
+            timeSinceShot += dt;
+            if (settlingTime > 0f)
+            {
+                burstWeight = Mathf.MoveTowards(burstWeight, 0f, 3.5f * settlingTime);
+                float left = recoverableClimb * Mathf.Exp(-6f * settlingTime);
+                if (left < .0001f) left = 0f;
+                pitch += recoverableClimb - left;
+                recoverableClimb = left;
+            }
+        }
+        pitch = Mathf.Clamp(pitch + mousePitch, -pitchLimit, pitchLimit);
+        transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
     }
 
     bool TryStance(Stance desired)
