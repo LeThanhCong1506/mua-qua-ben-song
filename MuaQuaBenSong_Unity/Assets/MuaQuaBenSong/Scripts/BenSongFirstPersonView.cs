@@ -140,9 +140,9 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         aimDriftPhase = Mathf.Repeat(aimDriftPhase + dt * (Cycle / 32f), Cycle);
         if (navigation && aim > 0f)
         {
-            float still = navigation.Posture == XemBenSong.Stance.Crouched ? .03388f : .09196f;
-            float target = navigation.Posture == XemBenSong.Stance.Prone ? .00154f :
-                Mathf.Lerp(still, .18755f, walkWeight / .68f);
+            float still = navigation.Posture == XemBenSong.Stance.Crouched ? .040656f : .110352f;
+            float target = navigation.Posture == XemBenSong.Stance.Prone ? .001848f :
+                Mathf.Lerp(still, .22506f, walkWeight / .68f);
             aimDriftDegrees = Mathf.MoveTowards(aimDriftDegrees, target, .40f * dt);
         }
         else aimDriftDegrees = 0f;
