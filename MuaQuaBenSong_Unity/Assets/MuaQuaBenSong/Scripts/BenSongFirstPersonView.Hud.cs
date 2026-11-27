@@ -102,7 +102,8 @@ public sealed partial class BenSongFirstPersonView
             if (aimWeight > 0f && !navigation.IsSprinting && current != Pose.Reload)
             {
                 float opacity = Mathf.SmoothStep(0f, 1f, aimWeight);
-                Fill(centerX-1.8f, centerY-1.8f, 3.6f, 3.6f, new Color(.06f, .06f, .05f, .85f*opacity));
+                float rim = Mathf.Max(1.8f, 1f + 1f / scale);
+                Fill(centerX-rim, centerY-rim, 2f*rim, 2f*rim, new Color(.06f, .06f, .05f, .85f*opacity));
                 Fill(centerX-1f, centerY-1f, 2f, 2f, new Color(1f, .98f, .88f, opacity));
             }
             string prompt = string.IsNullOrEmpty(navigation.InteractionNotice) ?
