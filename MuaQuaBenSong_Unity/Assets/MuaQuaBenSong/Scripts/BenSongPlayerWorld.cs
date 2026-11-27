@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -9,7 +10,63 @@ public sealed class BenSongPlayerWorld : MonoBehaviour
     Bounds land;
     bool hasLand;
     float riverLevel = float.NegativeInfinity;
-    Bounds riceWater;
+    readonly List<SurfaceFootprint> pools = new();
+
+    // Rasterize the authored, clipped paddy and puddle meshes once. Bounds alone
+    // include dry dykes and stretches of ditch between disconnected rice plots.
+    sealed class SurfaceFootprint
+    {
+        readonly Bounds bounds;
+        readonly bool[] wet;
+        readonly int columns, rows;
+        readonly float sx, sz;
+        public float Level => bounds.center.y;
+
+        public SurfaceFootprint(MeshFilter filter)
+        {
+            bounds = filter.GetComponent<Renderer>().bounds;
+            float resolution = bounds.size.x > 10f ? .12f : .035f;
+            columns = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / resolution));
+            rows = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / resolution));
+            wet = new bool[columns * rows];
+            sx = columns / Mathf.Max(.001f, bounds.size.x);
+            sz = rows / Mathf.Max(.001f, bounds.size.z);
+            var vertices = filter.sharedMesh.vertices;
+            var triangles = filter.sharedMesh.triangles;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 local = filter.transform.TransformPoint(vertices[i]) - bounds.min;
+                vertices[i] = new Vector3(local.x * sx, 0f, local.z * sz);
+            }
+            for (int i = 0; i < triangles.Length; i += 3)
+                Fill(vertices[triangles[i]], vertices[triangles[i+1]], vertices[triangles[i+2]]);
+        }
+
+        void Fill(Vector3 a, Vector3 b, Vector3 c)
+        {
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x,c.x))));
+            int x1 = Mathf.Min(columns-1, Mathf.FloorToInt(Mathf.Max(a.x, Mathf.Max(b.x,c.x))));
+            int z0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.z, Mathf.Min(b.z,c.z))));
+            int z1 = Mathf.Min(rows-1, Mathf.FloorToInt(Mathf.Max(a.z, Mathf.Max(b.z,c.z))));
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float u = x + .5f, v = z + .5f;
+                float ab = (b.x-a.x)*(v-a.z)-(b.z-a.z)*(u-a.x);
+                float bc = (c.x-b.x)*(v-b.z)-(c.z-b.z)*(u-b.x);
+                float ca = (a.x-c.x)*(v-c.z)-(a.z-c.z)*(u-c.x);
+                if ((ab >= 0 && bc >= 0 && ca >= 0) || (ab <= 0 && bc <= 0 && ca <= 0))
+                    wet[z*columns+x] = true;
+            }
+        }
+
+        public bool Contains(Vector3 feet)
+        {
+            int x = Mathf.FloorToInt((feet.x-bounds.min.x)*sx);
+            int z = Mathf.FloorToInt((feet.z-bounds.min.z)*sz);
+            return x >= 0 && z >= 0 && x < columns && z < rows && wet[z*columns+x];
+        }
+    }
     Collider basket;
 
     public static BenSongPlayerWorld ForScene(Scene scene)
@@ -34,8 +91,10 @@ public sealed class BenSongPlayerWorld : MonoBehaviour
         {
             if (filter.name.StartsWith("River_and_drain", StringComparison.Ordinal))
                 world.riverLevel = filter.GetComponent<Renderer>().bounds.center.y;
-            if (filter.name.StartsWith("Flooded_rice_fields", StringComparison.Ordinal))
-                world.riceWater = filter.GetComponent<Renderer>().bounds;
+            if ((filter.name.StartsWith("Flooded_rice_fields", StringComparison.Ordinal) ||
+                filter.name.StartsWith("Rainwater_in_path_", StringComparison.Ordinal)) &&
+                filter.sharedMesh && filter.sharedMesh.isReadable)
+                world.pools.Add(new SurfaceFootprint(filter));
             if (!filter.name.StartsWith("Terrain", StringComparison.Ordinal) &&
                 !filter.name.StartsWith("Floodplain_", StringComparison.Ordinal)) continue;
             if (!filter.sharedMesh) continue;
@@ -140,6 +199,26 @@ public sealed class BenSongPlayerWorld : MonoBehaviour
     // Only the riverbed extends this far below the river plane in this landscape.
     public bool InDeepWater(Vector3 feet) => feet.y < riverLevel - .40f;
 
+    internal float WaterLevel(Vector3 feet)
+    {
+        float level = riverLevel;
+        foreach (var pool in pools)
+            if (pool.Level > level && feet.y < pool.Level + .07f && pool.Contains(feet)) level = pool.Level;
+        return level;
+    }
+
+    internal float ContactDepth(Vector3 feet, float waterLevel, bool grounded)
+    {
+        float depth = waterLevel - feet.y;
+        // The controller's skin clearance can exceed the depth of a path puddle.
+        // Resolve that narrow band against the actual surface supporting the boot.
+        if (grounded && Mathf.Abs(depth) < .065f &&
+            Physics.Raycast(feet + Vector3.up * .085f, Vector3.down, out var hit, .16f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            depth = waterLevel - hit.point.y;
+        return Mathf.Max(0f, depth);
+    }
+
     internal BenSongFootsteps.Surface FootSurface(Vector3 feet)
     {
         // Sample only when a foot actually lands. Decks above water sound like timber.
@@ -150,8 +229,6 @@ public sealed class BenSongPlayerWorld : MonoBehaviour
                 if (part.name == "Nha_la_Tripo" || part.name == "Jetty_Platform" ||
                     part.name == "Damaged_Bridge" || part.name == "Sampan") return BenSongFootsteps.Surface.Wood;
         }
-        if (feet.y < riverLevel-.015f || (feet.y < riceWater.center.y-.015f &&
-            riceWater.Contains(new Vector3(feet.x, riceWater.center.y, feet.z)))) return BenSongFootsteps.Surface.Water;
         float track = 2.47f + .67f * Mathf.Sin(-feet.x * .30f + 1.12f) + .26f * Mathf.Sin(-feet.x * .58f - .2f);
         return Mathf.Abs(feet.x) < 30f && Mathf.Abs(feet.z - track) < 1.3f
             ? BenSongFootsteps.Surface.Dirt : BenSongFootsteps.Surface.Grass;

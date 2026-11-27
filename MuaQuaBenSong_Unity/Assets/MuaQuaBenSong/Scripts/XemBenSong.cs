@@ -261,7 +261,7 @@ public sealed class XemBenSong : MonoBehaviour
         var travelled = body.transform.position - feet;
         HorizontalSpeed = new Vector2(travelled.x, travelled.z).magnitude / dt;
         footsteps?.Travel(world, body.transform.position, HorizontalSpeed * dt, grounded ? 0f : -verticalSpeed,
-            body.isGrounded, IsSliding, IsSprinting, Posture);
+            body.isGrounded, IsSliding, IsSprinting, Posture, eyeHeight);
         if (IsSliding && (flags & CollisionFlags.Sides) != 0 && HorizontalSpeed < speed * .28f) slideLeft = 0;
         if (body.transform.position.y < authoredStart.y - 12f) PlaceAt(authoredStart, authoredRotation);
         float targetEye = Posture == Stance.Standing ? StandingEye : Posture == Stance.Crouched ? .97f : .46f;
