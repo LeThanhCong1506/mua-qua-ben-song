@@ -8,8 +8,6 @@ public sealed partial class BenSongFirstPersonView
     readonly float[] expiry = new float[12];
     Mesh markQuad;
     int nextMark;
-    Vector3 lastSurfacePoint;
-    float surfaceUntil;
     bool showControls;
     GUIStyle hudText, promptText, numberText;
     int displayedMagazine = -1, displayedReserve = -1;
@@ -23,7 +21,6 @@ public sealed partial class BenSongFirstPersonView
             QueryTriggerInteraction.Ignore);
         float nearest = float.PositiveInfinity;
         int nearestIndex = -1;
-        surfaceUntil = 0f;
         for (int i = 0; i < count; i++)
         {
             var hit = surfaceHits[i];
@@ -31,8 +28,6 @@ public sealed partial class BenSongFirstPersonView
                 hit.transform.IsChildOf(playerCamera.transform)) continue;
             nearest = hit.distance;
             nearestIndex = i;
-            lastSurfacePoint = hit.point;
-            surfaceUntil = Time.time + .13f;
         }
         // Flat marks belong on the rendered terrain or dock geometry, not on rough body proxies.
         if (nearestIndex < 0 || !surfaceMark || !(surfaceHits[nearestIndex].collider is MeshCollider)) return;
@@ -77,27 +72,15 @@ public sealed partial class BenSongFirstPersonView
         float x = w * .5f, y = h * .5f;
         if (navigation.GameplayInputActive)
         {
-            Rect viewport = playerCamera ? playerCamera.pixelRect : new Rect(0f, 0f, Screen.width, Screen.height);
-            float centerX = viewport.center.x / scale;
-            float centerY = (Screen.height - viewport.center.y) / scale;
             if (aimWeight < .96f && !navigation.IsSprinting && current != Pose.Reload)
             {
+                Rect viewport = playerCamera ? playerCamera.pixelRect : new Rect(0f, 0f, Screen.width, Screen.height);
+                float centerX = viewport.center.x / scale;
+                float centerY = (Screen.height - viewport.center.y) / scale;
                 float gap = 4f + 3f * walkWeight + (current == Pose.Fire ? 2f : 0f);
                 Color ink = new Color(.94f, .94f, .89f, .68f * (1f - aimWeight));
                 Fill(centerX-gap-4f, centerY-.7f, 4f, 1.4f, ink); Fill(centerX+gap, centerY-.7f, 4f, 1.4f, ink);
                 Fill(centerX-.7f, centerY-gap-4f, 1.4f, 4f, ink); Fill(centerX-.7f, centerY+gap, 1.4f, 4f, ink);
-            }
-            if (surfaceUntil > Time.time && playerCamera)
-            {
-                Vector3 point = playerCamera.WorldToViewportPoint(lastSurfacePoint);
-                if (point.z > 0f)
-                {
-                    float progress = (surfaceUntil - Time.time) / .13f;
-                    float size = Mathf.Lerp(4f, 2f, progress);
-                    Fill((viewport.x + point.x*viewport.width)/scale-size*.5f,
-                        (Screen.height-viewport.y-point.y*viewport.height)/scale-size*.5f, size, size,
-                        new Color(1f, .89f, .68f, progress));
-                }
             }
             string prompt = string.IsNullOrEmpty(navigation.InteractionNotice) ?
                 navigation.InteractionPrompt : navigation.InteractionNotice;
