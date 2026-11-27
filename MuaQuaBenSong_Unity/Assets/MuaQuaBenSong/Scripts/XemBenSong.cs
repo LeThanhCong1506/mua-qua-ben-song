@@ -173,7 +173,7 @@ public sealed class XemBenSong : MonoBehaviour
 
     internal void AddShotClimb(float aimWeight)
     {
-        float rise = Mathf.Lerp(.36f, .86f, burstWeight);
+        float rise = Mathf.Lerp(.432f, 1.032f, burstWeight);
         pendingClimb += rise * Mathf.Lerp(1f, .86f, aimWeight);
         burstWeight = Mathf.Min(1f, burstWeight + .19f);
         timeSinceShot = 0f;
@@ -200,7 +200,7 @@ public sealed class XemBenSong : MonoBehaviour
             pitch -= rise;
             // Some lift remains in the player's look direction. Never automatically
             // undo a downward mouse correction the player has already supplied.
-            recoverableClimb = Mathf.Clamp(recoverableClimb + rise * .68f - Mathf.Max(0f, mousePitch), 0f, 1.35f);
+            recoverableClimb = Mathf.Clamp(recoverableClimb + rise * .68f - Mathf.Max(0f, mousePitch), 0f, 1.62f);
             float previousAge = Mathf.Max(0f, timeSinceShot - .20f);
             timeSinceShot += dt;
             float age = Mathf.Max(0f, timeSinceShot - .20f);
