@@ -34,6 +34,8 @@ public sealed class BenSongViewClips : MonoBehaviour
     AnimationMixerPlayable mixer;
     readonly AnimationClipPlayable[] tracks = new AnimationClipPlayable[3];
     Vector3 propRest, flashRest;
+    Transform slider;
+    Vector3 sliderRest;
     LocalPose accessoryRest, spareRest;
     bool restCaptured;
 
@@ -128,11 +130,15 @@ public sealed class BenSongViewClips : MonoBehaviour
             flashRest = flashAnchor.localPosition;
             accessoryRest = new LocalPose(movingAccessory);
             spareRest = new LocalPose(spareAccessory);
+            foreach (Transform child in prop.parent.GetComponentsInChildren<Transform>(true))
+                if (child.name == "AnimatedSlider") { slider = child; sliderRest = child.localPosition; break; }
             restCaptured = true;
         }
 
         prop.localPosition = propRest + propCm * .01f;
         flashAnchor.localPosition = flashRest + propCm * .01f;
+        if (slider) slider.localPosition = sliderRest +
+            slider.parent.InverseTransformVector(prop.parent.TransformVector(propCm * .01f));
         accessoryRest.Apply(movingAccessory, accessoryCm * .01f, accessoryEuler, accessoryScale);
         spareRest.Apply(spareAccessory, accessoryCm * .01f, accessoryEuler, accessoryScale);
 
@@ -142,6 +148,12 @@ public sealed class BenSongViewClips : MonoBehaviour
             ? Ramp(.02f, .11f, phase) * (1f - Ramp(.79f, .93f, phase)) * actionWeight : 0f;
         // Both wrists are evaluated from the authored pose on each sample.
         rightHand.position += prop.TransformDirection(rightHandCm * .01f);
+        if (slider && pose == BenSongFirstPersonView.Pose.Reload && reload.name == "RELOAD2")
+        {
+            // Match the wider tab on the replacement artwork only during this hand pass.
+            float touch = Ramp(.56f, .605f, phase) * (1f - Ramp(.702f, .735f, phase));
+            rightHand.position += prop.TransformVector(new Vector3(-.001f, .0182f, -.006f)) * (touch * actionWeight);
+        }
         leftHand.position += prop.TransformDirection(leftHoldCm * (.01f * (1f - leaveGrip)))
             + movingAccessory.TransformDirection(leftReloadCm * (.01f * contact));
     }
@@ -155,6 +167,7 @@ public sealed class BenSongViewClips : MonoBehaviour
         if (!restCaptured) return;
         if (prop) prop.localPosition = propRest;
         if (flashAnchor) flashAnchor.localPosition = flashRest;
+        if (slider) slider.localPosition = sliderRest;
         if (movingAccessory) accessoryRest.Apply(movingAccessory, Vector3.zero, Vector3.zero, 1f);
         if (spareAccessory) spareRest.Apply(spareAccessory, Vector3.zero, Vector3.zero, 1f);
         restCaptured = false;

@@ -29,3 +29,9 @@ Mỗi bộ đất gồm bốn ảnh 2K lưu màu bề mặt, hướng pháp tuy�
 [Model nhà đã tinh chỉnh](Models/Nha_La_Tinh_Xao.glb) dùng căn nhà Tripo làm thân chính. Mái lá, vách đan, sàn hiên, bậc gỗ, chớp cửa và bộ bản lề được dựng theo kích thước đo trên model. File dùng mét, trục đứng +Y, mặt tiền hướng +Z. Các bộ phận và texture được đóng chung trong GLB.
 
 Gỗ trên ván và cửa dùng ảnh quét [Wood Planks](https://polyhaven.com/a/wood_planks) của Amal Kumar, phát hành theo [CC0](https://polyhaven.com/license). Vật liệu nan đan được tạo cho dự án. Màu của lá lợp được lấy mẫu từ chính mái Tripo.
+
+## Hiệu ứng âm thanh của người chơi
+
+Ba biến thể tiếng bắn được cắt từ bản thu của kurt. Các tiếng chuyển động trong hoạt ảnh nạp được cắt từ bản thu đạo cụ của SpringySpringo. Dự án chuyển các đoạn này thành WAV mono, cân âm lượng và làm ngắn phần đuôi. Cả hai nguồn đều phát hành theo CC0. [Gunshots, kurt](https://opengameart.org/content/gunshots) · [Gun reload sounds, SpringySpringo](https://opengameart.org/content/gun-reload-sounds)
+
+Bước chân trên đất dùng RPG Audio, còn cỏ và sàn gỗ dùng Impact Sounds của Kenney. Âm thanh lội nước cắt từ hai bản thu của Peludo. Các bộ âm thanh đều dùng giấy phép CC0. [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio) · [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) · [Water Splash and Sand Footsteps](https://opengameart.org/content/water-splash-and-sand-footsteps)

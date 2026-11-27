@@ -1,7 +1,8 @@
 """Combine two licensed, user-provided game-art GLBs.
 
 Run from any directory with Python, numpy, scipy and Pillow. Positional
-arguments are the BURNER rig, Lokeig exterior, and output GLB.
+arguments are the BURNER rig, user-selected exterior, and output GLB. The
+Woliński source is optimized with gltfpack (PATH or --gltfpack path/to/cli.js).
 Pass --left-hand with the original Tripo left hand GLB to fit its shape
 and skin texture to the animated left hand.
 """
@@ -19,6 +20,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from first_person_cloth import detail_cloth
 from first_person_dorsal_detail import dorsal_skin_detail
+from first_person_exterior import SOURCE_ID, attach_optimized_parts, merge_group, optimized_parts
 from first_person_hand_shape import reshape_hands
 from first_person_nails import prepare_nail_finish
 from first_person_skin import hand_surface_samples, stock_skin_atlas
@@ -183,39 +185,6 @@ def copy_material(out, source, index, name, color=None, detail=None, packed_occl
     return out.insert("materials", material)
 
 
-def merge_group(out, exterior, material_index, name, items):
-    streams = {key: [] for key in ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0")}
-    triangles = []
-    count = 0
-    for mesh, local in items:
-        linear = local[:3, :3]
-        winding = np.sign(np.linalg.det(linear))
-        for primitive in mesh["primitives"]:
-            attr = primitive["attributes"]
-            pos = exterior.values(attr["POSITION"]) @ linear.T + local[:3, 3]
-            normal = exterior.values(attr["NORMAL"]) @ np.linalg.inv(linear)
-            normal /= np.maximum(1e-12, np.linalg.norm(normal, axis=1, keepdims=True))
-            tangent = exterior.values(attr["TANGENT"])
-            tangent_xyz = tangent[:, :3] @ linear.T
-            tangent_xyz -= normal * (tangent_xyz * normal).sum(1, keepdims=True)
-            tangent_xyz /= np.maximum(1e-12, np.linalg.norm(tangent_xyz, axis=1, keepdims=True))
-            streams["POSITION"].append(pos)
-            streams["NORMAL"].append(normal)
-            streams["TANGENT"].append(np.column_stack((tangent_xyz, tangent[:, 3] * winding)))
-            streams["TEXCOORD_0"].append(exterior.values(attr["TEXCOORD_0"]))
-            faces = exterior.values(primitive["indices"]).astype("uint32").reshape(-1, 3)
-            if winding < 0:
-                faces = faces[:, [0, 2, 1]]
-            triangles.append(faces + count)
-            count += len(pos)
-    kinds = {"POSITION": "VEC3", "NORMAL": "VEC3", "TANGENT": "VEC4", "TEXCOORD_0": "VEC2"}
-    attrs = {k: out.accessor(np.concatenate(v), kinds[k], bounds=(k == "POSITION"))
-             for k, v in streams.items()}
-    indices = out.accessor(np.concatenate(triangles).ravel(), "SCALAR", 5123 if count < 65536 else 5125)
-    return out.insert("meshes", {"name": name, "primitives": [
-        {"attributes": attrs, "indices": indices, "material": material_index}]})
-
-
 def attach_exterior(out, exterior, material_index):
     doc = out.d
     source = exterior.doc
@@ -257,10 +226,13 @@ def main():
     for arg in ("rig", "exterior", "output"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--left-hand", type=Path, help="Original Tripo Studio GLB of the left hand.")
+    parser.add_argument("--gltfpack", type=Path, help="gltfpack executable or npm cli.js for the Woliński asset.")
     args = parser.parse_args()
     rig, exterior = Source(args.rig), Source(args.exterior)
-    if rig.doc["meshes"][1]["name"] != "Ch08_Hoodie_Ch08_body1_0" or len(exterior.doc["meshes"]) != 65:
+    wolinski = exterior.doc["asset"].get("extras", {}).get("source", "").rstrip("/").endswith(SOURCE_ID)
+    if rig.doc["meshes"][1]["name"] != "Ch08_Hoodie_Ch08_body1_0" or not (wolinski or len(exterior.doc["meshes"]) == 65):
         raise ValueError("Unexpected source models for this art assembly")
+    pieces = optimized_parts(exterior, args.gltfpack) if wolinski else None
     out = Scene()
     load_rig(rig, out)
     roll_sleeves(rig, out)
@@ -306,8 +278,12 @@ def main():
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)
     copy_material(out, rig, 1, "BurnerOliveSleeve", color=olive_sleeve(rig, 1), detail=detail_cloth,
                   packed_occlusion=.90)
-    material = copy_material(out, exterior, 0, "LokeigSurface")
-    attach_exterior(out, exterior, material)
+    if wolinski:
+        material = copy_material(out, exterior, 0, "WolinskiSurface", packed_occlusion=1.0)
+        attach_optimized_parts(out, pieces, material)
+    else:
+        material = copy_material(out, exterior, 0, "LokeigSurface")
+        attach_exterior(out, exterior, material)
     out.d["asset"] = copy.deepcopy(rig.doc["asset"])
     out.d["asset"]["extras"] = {"credits": [
         rig.doc["asset"].get("extras", {}), exterior.doc["asset"].get("extras", {})],
@@ -316,7 +292,9 @@ def main():
         credits = out.d["asset"]["extras"]
         credits["credits"].append({"title": args.left_hand.name, "source": "User-selected Tripo Studio left hand"})
         credits["changes"] += " Tripo left hand fitted to the original animated mesh."
-    out.d["extensionsUsed"] = ["KHR_materials_specular"]
+    extensions = sorted({key for material in out.d["materials"] for key in material.get("extensions", {})})
+    if extensions:
+        out.d["extensionsUsed"] = extensions
     out.save(args.output)
 
 

@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 
 [DisallowMultipleComponent]
-public sealed class BenSongFirstPersonView : MonoBehaviour
+public sealed partial class BenSongFirstPersonView : MonoBehaviour
 {
     public enum Pose { Hold, Reload, Fire }
 
@@ -69,12 +69,14 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
     void OnEnable()
     {
         navigation = GetComponentInParent<XemBenSong>();
+        if (Application.isPlaying) InitializePlayer();
         CaptureRest();
         ResetMotion();
     }
 
     void OnDisable()
     {
+        if (Application.isPlaying) ReleasePlayer();
         RestoreRest();
         if (authoredClips) authoredClips.Release();
         ready = previewing = false;
@@ -107,36 +109,40 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
 
     void Update()
     {
-        if (!ready || previewing || !Application.isFocused || Time.timeScale <= 0f ||
-            (navigation && !navigation.isActiveAndEnabled)) return;
-
-        bool reload = Input.GetKeyDown(KeyCode.R);
-        bool fire = Input.GetMouseButtonDown(0);
-        if ((!reload && !fire) || current == Pose.Reload || GUIUtility.hotControl != 0 ||
-            (EventSystem.current && EventSystem.current.IsPointerOverGameObject())) return;
-
-        if (reload || current == Pose.Hold || elapsed > Duration(Pose.Fire) * .55f)
-        {
-            // Retain the previous frame's visible recoil when a new visual beat interrupts it.
-            interruptedKick = current == Pose.Fire ? sampledKick : Vector2.zero;
-            current = reload ? Pose.Reload : Pose.Fire;
-            elapsed = 0f;
-        }
+        if (!ready || previewing) return;
+        bool active = navigation && navigation.GameplayInputActive && Application.isFocused &&
+            Time.timeScale > 0f && GUIUtility.hotControl == 0 &&
+            (!EventSystem.current || !EventSystem.current.IsPointerOverGameObject());
+        TickControls(active, active && Input.GetMouseButton(1), active && Input.GetMouseButton(0),
+            active && Input.GetKeyDown(KeyCode.R), Time.deltaTime);
     }
 
     void LateUpdate()
     {
         if (!ready || previewing) return;
         float dt = Time.deltaTime;
+        DrawSurfaceMarks();
         TrackCamera(dt);
         if (dt <= 0f) return;
         float rate = UsesClips ? Cycle / authoredClips.HoldSeconds : 1.53f;
         breath = Mathf.Repeat(breath + dt * rate, Cycle);
         float duration = Duration(current);
         Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn, sprintWeight);
+        if (aimWeight > 0f) FrameAim();
         if (current == Pose.Hold) return;
+        AdvanceAction(dt, duration);
+    }
+
+    void AdvanceAction(float dt, float duration)
+    {
+        float previous = elapsed;
         elapsed += dt;
-        if (elapsed >= duration) current = Pose.Hold;
+        if (current == Pose.Reload) AdvanceReload(previous / duration, elapsed / duration);
+        if (elapsed >= duration)
+        {
+            if (current == Pose.Reload) FinishReload();
+            current = Pose.Hold;
+        }
     }
 
     float Duration(Pose pose) => UsesClips ? authoredClips.Duration(pose)
@@ -162,9 +168,7 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
         float baseSpeed = navigation ? Mathf.Max(.01f, navigation.speed) : 3.5f;
         float walking = Mathf.Clamp01(speed / baseSpeed);
         walkWeight = Mathf.Lerp(walkWeight, walking, 1f - Mathf.Exp(-8.5f * dt));
-        bool wantsRun = current == Pose.Hold && Application.isFocused && navigation && navigation.isActiveAndEnabled &&
-            Input.GetKey(KeyCode.LeftShift) &&
-            (Input.GetAxisRaw("Horizontal") != 0f || Input.GetAxisRaw("Vertical") != 0f);
+        bool wantsRun = current == Pose.Hold && navigation && navigation.IsSprinting && !WantsPrecision;
         float targetSprint = wantsRun ? Mathf.InverseLerp(.08f, 1.55f, speed / baseSpeed) : 0f;
         sprintWeight = Mathf.MoveTowards(sprintWeight, targetSprint,
             dt * (targetSprint > sprintWeight ? 3.8f : 6.5f));
@@ -220,6 +224,7 @@ public sealed class BenSongFirstPersonView : MonoBehaviour
         current = Pose.Hold;
         elapsed = breath = stride = walkWeight = sprintWeight = 0f;
         turn = sampledKick = interruptedKick = Vector2.zero;
+        ResetAim();
     }
 
     static float Ease(float start, float end, float phase)

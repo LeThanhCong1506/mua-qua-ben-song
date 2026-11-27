@@ -11,7 +11,7 @@ Hình dáng và chất liệu da được chuyển sang bộ xương góc nhìn 
 Vải áo dùng mẫu Stretch Poplin của Poly Haven (CC0), ảnh chụp của colormass và phần xử lý của Rico Cilliers.
 https://polyhaven.com/a/stretch_poplin
 
-AK-47 — Lokeig
-https://sketchfab.com/3d-models/ak-47-384565b1779c450b90397232163e4e6d
-CC BY-NC 4.0 — https://creativecommons.org/licenses/by-nc/4.0/
-Mẫu đã được căn theo bộ tay và điều chỉnh cho bản thử phi thương mại.
+AK-47 — Mateusz Woliński (jeandiz)
+https://sketchfab.com/3d-models/ak-47-c73d1429d16e4a02b48025046e20db50
+Sketchfab Standard — https://sketchfab.com/licenses
+Mẫu do người dùng cung cấp, đã tối ưu lưới và gắn các chi tiết chuyển động vào bộ tay góc nhìn thứ nhất.
