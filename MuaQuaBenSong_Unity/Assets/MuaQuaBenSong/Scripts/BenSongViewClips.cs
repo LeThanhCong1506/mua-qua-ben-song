@@ -36,20 +36,22 @@ public sealed class BenSongViewClips : MonoBehaviour
     PlayableGraph graph;
     AnimationMixerPlayable mixer;
     readonly AnimationClipPlayable[] tracks = new AnimationClipPlayable[4];
-    // Seconds in the entrance map to the source take. Both hands, the prop and
-    // the model-specific wrist adjustment must sample the same instant.
+    // The source reload lasts 104 frames at 30 Hz. From frame 73 through 79 both
+    // wrists and the sliding part follow that take at its native in-game speed.
+    const float nativeReloadSlope = 30f / (104f * BenSongFirstPersonView.EquipPlaybackSpeed);
     static readonly AnimationCurve equipSourceTime = new AnimationCurve(
         Timing(0f,.515f,.040f), Timing(.35f,.529f,.052f), Timing(.64f,.551f,.090f),
         Timing(.81f,.570f,.136f), Timing(.96f,.596f,.163f), Timing(1.09f,.616f,.168f),
-        Timing(1.23f,.642f,.229f), Timing(1.35f,.678f,.164f), Timing(1.51f,.696f,.096f),
-        Timing(1.57f,.701f,.071f), Timing(1.65f,.706f,.074f), Timing(1.75f,.715f,.126f),
-        Timing(1.84f,.734f,.284f), Timing(1.955f,.784f,.428f), Timing(2.09f,.841f,.430f),
-        Timing(2.22f,.898f,.494f), Timing(BenSongFirstPersonView.EquipSeconds,1f,.567f));
+        Timing(1.23f,.642f,.229f), Timing(1.35f,.678f,.164f), Timing(1.38f,71f/104f,.162f),
+        Timing(1.443f,73f/104f,nativeReloadSlope), Timing(1.703f,79f/104f,nativeReloadSlope),
+        Timing(1.86f,.802f,.284f), Timing(2.055f,.857f,.286f), Timing(2.22f,.911f,.366f),
+        Timing(BenSongFirstPersonView.EquipClipSeconds,1f,.52f));
 
     static Keyframe Timing(float seconds, float sourcePhase, float slope) =>
         new Keyframe(seconds, sourcePhase, slope, slope);
 
-    public static float EquipSourcePhase(float seconds) => equipSourceTime.Evaluate(seconds);
+    public static float EquipSourcePhase(float elapsedSeconds) =>
+        equipSourceTime.Evaluate(elapsedSeconds * BenSongFirstPersonView.EquipPlaybackSpeed);
     Vector3 propRest, flashRest;
     Transform slider;
     Vector3 sliderRest;

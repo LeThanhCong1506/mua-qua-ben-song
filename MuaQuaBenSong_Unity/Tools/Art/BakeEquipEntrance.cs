@@ -10,7 +10,7 @@ public static class BakeEquipEntrance
     const string Prefab = "Assets/MuaQuaBenSong/Prefabs/FirstPerson/GocNhinThuNhat.prefab";
     const string Output = "Assets/MuaQuaBenSong/Art/FirstPerson/EquipEntrance.anim";
     const int Rate = 120;
-    const float Duration = BenSongFirstPersonView.EquipSeconds;
+    const float Duration = BenSongFirstPersonView.EquipClipSeconds;
 
     static float Slope(float a, float b) => a * b > 0f ? 2f * a * b / (a + b) : 0f;
 
@@ -31,8 +31,8 @@ public static class BakeEquipEntrance
             for (int k=0; k<bindings.Length; ++k) values[k] = new float[count];
             for (int i=0; i<count; ++i)
             {
-                float time = (float)i/Rate;
-                source.SampleAnimation(rig.gameObject, source.length * BenSongViewClips.EquipSourcePhase(time));
+                float elapsed = (float)i / (Rate * BenSongFirstPersonView.EquipPlaybackSpeed);
+                source.SampleAnimation(rig.gameObject, source.length * BenSongViewClips.EquipSourcePhase(elapsed));
                 foreach (var bone in paths.Values)
                 {
                     var q = bone.localRotation;

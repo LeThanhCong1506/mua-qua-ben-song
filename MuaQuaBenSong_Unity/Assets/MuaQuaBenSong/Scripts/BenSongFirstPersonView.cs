@@ -8,7 +8,9 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
 
     public const float ReloadSeconds = 1.22f;
     public const float FireSeconds = .31f;
-    public const float EquipSeconds = 2.40f;
+    public const float EquipClipSeconds = 2.40f;
+    public const float EquipPlaybackSpeed = 1.30f;
+    public const float EquipSeconds = EquipClipSeconds / EquipPlaybackSpeed;
     const float Cycle = Mathf.PI * 2f;
     const float AimDriftScale = 1.30f;
 
@@ -318,9 +320,9 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         }
         if (pose == Pose.Equip)
         {
-            float seconds = t * EquipSeconds;
-            // The clip also rotates as it rises. This envelope rate makes the combined
-            // silhouette cross from the bottom edge to the upper quarter 10% faster.
+            float seconds = t * EquipClipSeconds;
+            // The lift envelope compensates for rotation in the baked clip.
+            // Both follow the same playback clock so the hands stay registered.
             const float liftEnvelopeRate = 1.135f;
             float liftTime = seconds * liftEnvelopeRate;
             float entering = 1f - Ease(-.045f, .88f, liftTime);
@@ -333,7 +335,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
                 -2.5f*entering - 1.5f*lifted + .55f*settling, -1.8f*lifted - 1.6f*crest + .7f*settling);
 
             // The load shifts across both arms together. Let the roll trail the lateral movement.
-            float weight = Ease(.12f, .64f, seconds) * (1f - Ease(1.86f, EquipSeconds, seconds));
+            float weight = Ease(.12f, .64f, seconds) * (1f - Ease(1.86f, EquipClipSeconds, seconds));
             float side = Mathf.Sin(3.7f * seconds - .55f) + .23f * Mathf.Sin(6.1f * seconds + .58f);
             float rise = Mathf.Sin(2.75f * seconds + .63f);
             float roll = Mathf.Sin(3.7f * seconds - .83f);

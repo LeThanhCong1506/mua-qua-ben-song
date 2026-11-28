@@ -11,7 +11,7 @@ public sealed partial class BenSongFirstPersonView
     [SerializeField] AudioClip releaseSound, seatSound, returnSound;
     [SerializeField] AudioClip magazineSeatFoley;
     [SerializeField] AudioClip equipSound;
-    const float EquipSoundStart = 1.03f;
+    const float EquipSoundStart = .736f;
     [SerializeField, Range(0f, 1f)] float effectsVolume = .68f;
 
     public int Magazine { get; private set; } = MagazineSize;
