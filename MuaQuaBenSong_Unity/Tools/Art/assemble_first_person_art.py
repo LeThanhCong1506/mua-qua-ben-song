@@ -22,6 +22,7 @@ from first_person_cloth import detail_cloth
 from first_person_dorsal_detail import dorsal_skin_detail
 from first_person_exterior import SOURCE_ID, attach_optimized_parts, merge_group, optimized_parts
 from first_person_hand_shape import reshape_hands
+from first_person_left_skin import refine_left_skin
 from first_person_nails import prepare_nail_finish
 from first_person_skin import hand_surface_samples, stock_skin_atlas
 import first_person_wrist_detail
@@ -262,6 +263,7 @@ def main():
 
     def skin_atlas(bitmap, semantic):
         samples = samples_for(bitmap.size)
+        native = bitmap
         # Match the wrists to the projected skin color and preserve the
         # original roughness calibration underneath the donor surface detail.
         if semantic == "Color" and left_atlas is not None:
@@ -273,6 +275,8 @@ def main():
         atlas = first_person_wrist_detail.dorsal_hand_hairs(atlas, samples, semantic)
         if semantic in ("Color", "Surface"):
             atlas = nails_for(atlas.size)(atlas, semantic)
+        if left_atlas is not None:
+            atlas = refine_left_skin(atlas, native, samples, semantic)
         return atlas
 
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)
