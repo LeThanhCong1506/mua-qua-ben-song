@@ -185,6 +185,7 @@ MonoBehaviour:
   casingMesh: {fileID: 4300000, guid: 840a6ba4bfb62d54caa863012820311d, type: 2}
   casingMaterial: {fileID: 2100000, guid: 4d7877ccfb47ef1438b0d7118107dde8, type: 2}
   smokeMaterial: {fileID: 2100000, guid: 66237979e2eb49e9bc673f3b41c3baae, type: 2}
+  shotGlintMaterial: {fileID: 2100000, guid: 394d91a9058a4bfba34b354bba730318, type: 2}
   surfaceMark: {fileID: 2100000, guid: d5e7ecd8108a21343b5be952a8b67607, type: 2}
 --- !u!114 &5311451834083749045
 MonoBehaviour:

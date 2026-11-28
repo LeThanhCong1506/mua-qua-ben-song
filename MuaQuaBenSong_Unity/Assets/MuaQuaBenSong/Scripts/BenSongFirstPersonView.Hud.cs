@@ -29,6 +29,7 @@ public sealed partial class BenSongFirstPersonView
             nearest = hit.distance;
             nearestIndex = i;
         }
+        QueueShotStreak(ray, nearest);
         // Flat marks belong on the rendered terrain or dock geometry, not on rough body proxies.
         if (nearestIndex < 0 || !surfaceMark || !(surfaceHits[nearestIndex].collider is MeshCollider)) return;
         var contact = surfaceHits[nearestIndex];

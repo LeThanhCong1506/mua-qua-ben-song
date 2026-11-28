@@ -9,6 +9,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
     public const float ReloadSeconds = 1.22f;
     public const float FireSeconds = .31f;
     const float Cycle = Mathf.PI * 2f;
+    const float AimDriftScale = 1.30f;
 
     [SerializeField] Transform motion;
     [SerializeField] Transform support;
@@ -149,6 +150,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         float duration = Duration(current);
         AdvanceShotMotion(ref shotOffset, ref shotVelocity, dt);
         Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn, sprintWeight);
+        UpdateShotGlints();
         UpdateMuzzleSmoke();
         if (current == Pose.Hold) return;
         AdvanceAction(dt, duration);
@@ -366,7 +368,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         float lift = .68f * Mathf.Sin(7f*p + 1.2f) + .32f * Mathf.Sin(4f*p - .6f);
         float footfall = .35f * Mathf.Clamp01(walking / .68f);
         var angles = new Vector3(-Mathf.Lerp(lift, Mathf.Cos(2f*step), footfall),
-            Mathf.Lerp(side, Mathf.Sin(step), footfall), 0f) * (aim * aimDriftDegrees);
+            Mathf.Lerp(side, Mathf.Sin(step), footfall), 0f) * (aim * aimDriftDegrees * AimDriftScale);
         // Rotate the model around the eye so the two sight marks continue to read as one.
         var eye = playerCamera.transform;
         var rotation = eye.rotation * Quaternion.Euler(angles) * Quaternion.Inverse(eye.rotation);

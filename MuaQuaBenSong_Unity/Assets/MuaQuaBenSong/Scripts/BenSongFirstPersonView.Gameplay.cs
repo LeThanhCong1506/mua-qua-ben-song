@@ -69,6 +69,7 @@ public sealed partial class BenSongFirstPersonView
     {
         ResetAim();
         ClearMuzzleSmoke();
+        ClearShotGlints();
         if (casingParticles) casingParticles.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
         if (reports) reports.Stop();
         if (foley) foley.Stop();
