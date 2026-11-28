@@ -35,6 +35,11 @@ public sealed class BenSongViewClips : MonoBehaviour
     PlayableGraph graph;
     AnimationMixerPlayable mixer;
     readonly AnimationClipPlayable[] tracks = new AnimationClipPlayable[3];
+    // This time map lines up the wrist and the animated accessory with the two accents of the equip sound.
+    static readonly AnimationCurve EquipClipPhase = new AnimationCurve(
+        new Keyframe(0f, .515f, .30f, .30f), new Keyframe(.34f, .62f, .25f, .25f),
+        new Keyframe(.56f, .665f, .33f, .33f), new Keyframe(.67f, .729f, .77f, .77f),
+        new Keyframe(.80f, .855f, .83f, .83f), new Keyframe(1f, 1f, .65f, .65f));
     Vector3 propRest, flashRest;
     Transform slider;
     Vector3 sliderRest;
@@ -100,6 +105,13 @@ public sealed class BenSongViewClips : MonoBehaviour
 
     public void Sample(BenSongFirstPersonView.Pose pose, float actionPhase, float idlePhase, float frameSeconds = 0f)
     {
+        if (pose == BenSongFirstPersonView.Pose.Equip)
+        {
+            // The second half of this take animates the two wrists together with the moving model part.
+            // The magazine exchange is already over when this entrance begins.
+            pose = reload.name == "RELOAD2" ? BenSongFirstPersonView.Pose.Reload : BenSongFirstPersonView.Pose.Hold;
+            actionPhase = EquipClipPhase.Evaluate(Mathf.Clamp01(actionPhase));
+        }
         int active = (int)pose;
         float idleTime = Mathf.Repeat(idlePhase, 1f) * hold.length;
         float actionTime = Mathf.Clamp01(actionPhase) * Clip(pose).length;

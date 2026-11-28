@@ -69,6 +69,7 @@ public sealed class XemBenSong : MonoBehaviour
         footsteps = new BenSongFootsteps(gameObject);
         transform.GetPositionAndRotation(out authoredStart, out authoredRotation);
         PlaceAt(authoredStart, authoredRotation);
+        if (view) view.PlayEquip();
         if (Application.isFocused) CaptureMouse();
     }
 

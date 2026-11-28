@@ -73,7 +73,7 @@ public sealed partial class BenSongFirstPersonView
         float x = w * .5f, y = h * .5f;
         if (navigation.GameplayInputActive)
         {
-            if (aimWeight < .96f && !navigation.IsSprinting && current != Pose.Reload)
+            if (aimWeight < .96f && !navigation.IsSprinting && current != Pose.Reload && current != Pose.Equip)
             {
                 Rect viewport = playerCamera ? playerCamera.pixelRect : new Rect(0f, 0f, Screen.width, Screen.height);
                 float centerX = viewport.center.x / scale;

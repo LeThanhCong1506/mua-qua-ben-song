@@ -180,6 +180,7 @@ MonoBehaviour:
   releaseSound: {fileID: 8300000, guid: 874b7d39c8d167c4cb084f03283aa230, type: 3}
   seatSound: {fileID: 8300000, guid: 2e8281231d92dbf4a87604f913b0b883, type: 3}
   magazineSeatFoley: {fileID: 8300000, guid: bb3324c0fbb846f683de1dda15863b28, type: 3}
+  equipSound: {fileID: 8300000, guid: 71ecd8d0230a48a9a9752df7c88936d3, type: 3}
   returnSound: {fileID: 8300000, guid: c186e01f62b43ab4d939a017e94178de, type: 3}
   effectsVolume: 0.68
   casingMesh: {fileID: 4300000, guid: 840a6ba4bfb62d54caa863012820311d, type: 2}

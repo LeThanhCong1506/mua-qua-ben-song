@@ -4,10 +4,11 @@ using UnityEngine.EventSystems;
 [DisallowMultipleComponent]
 public sealed partial class BenSongFirstPersonView : MonoBehaviour
 {
-    public enum Pose { Hold, Reload, Fire }
+    public enum Pose { Hold, Reload, Fire, Equip }
 
     public const float ReloadSeconds = 1.22f;
     public const float FireSeconds = .31f;
+    public const float EquipSeconds = 1.40f;
     const float Cycle = Mathf.PI * 2f;
     const float AimDriftScale = 1.30f;
 
@@ -152,7 +153,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn, sprintWeight);
         UpdateShotGlints();
         UpdateMuzzleSmoke();
-        if (current == Pose.Hold) return;
+        if (current == Pose.Hold || (current == Pose.Equip && !equipHasControl)) return;
         AdvanceAction(dt, duration);
     }
 
@@ -161,6 +162,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         float previous = elapsed;
         elapsed += dt;
         if (current == Pose.Reload) AdvanceReload(previous / duration, elapsed / duration);
+        if (current == Pose.Equip) AdvanceEquip(previous, elapsed);
         if (elapsed >= duration)
         {
             if (current == Pose.Reload) FinishReload();
@@ -168,8 +170,8 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         }
     }
 
-    float Duration(Pose pose) => UsesClips ? authoredClips.Duration(pose)
-        : pose == Pose.Reload ? ReloadSeconds : FireSeconds;
+    float Duration(Pose pose) => pose == Pose.Equip ? EquipSeconds :
+        UsesClips ? authoredClips.Duration(pose) : pose == Pose.Reload ? ReloadSeconds : FireSeconds;
 
     void TrackCamera(float dt)
     {
@@ -313,6 +315,14 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
             offset += carry * new Vector3(.014f + .015f * sway, -sprintDrop + .01f * lift,
                 -.025f - .008f * rebound);
             angles += carry * (sprintAngles + new Vector3(1.3f * lift, 1.5f * sway, 2.3f * sway));
+        }
+        if (pose == Pose.Equip)
+        {
+            // Bring the entire rig up from below the frame, hold its silhouette, then settle.
+            float entering = 1f - Ease(.015f, .28f, t);
+            float raised = Ease(.05f, .28f, t) * (1f - Ease(.67f, .88f, t));
+            offset += new Vector3(-.05f * entering - .012f * raised, -.76f * entering + .04f * raised, -.025f * entering);
+            angles += new Vector3(9f * entering - 3.2f * raised, -2.2f * raised, -2f * raised);
         }
         var kick = shotOffset;
         if (previewing)

@@ -10,6 +10,8 @@ public sealed partial class BenSongFirstPersonView
     [SerializeField] AudioClip[] reportVariations;
     [SerializeField] AudioClip releaseSound, seatSound, returnSound;
     [SerializeField] AudioClip magazineSeatFoley;
+    [SerializeField] AudioClip equipSound;
+    const float EquipSoundStart = .47f;
     [SerializeField, Range(0f, 1f)] float effectsVolume = .68f;
 
     public int Magazine { get; private set; } = MagazineSize;
@@ -28,6 +30,7 @@ public sealed partial class BenSongFirstPersonView
     float aimWeight, restFov, cooldown;
     int variation;
     bool triggerHeld, requireRelease, haveAimSolution;
+    bool equipHasControl;
     Quaternion aimCorrection = Quaternion.identity, shotAimCorrection = Quaternion.identity;
     Vector3 aimTranslation, shotAimTranslation;
 
@@ -77,6 +80,17 @@ public sealed partial class BenSongFirstPersonView
 
     void TickControls(bool active, bool aim, bool trigger, bool reload, float dt)
     {
+        if (current == Pose.Equip)
+        {
+            if (equipHasControl != active && equipSound && foley && foley.clip == equipSound)
+            {
+                if (active) foley.UnPause();
+                else foley.Pause();
+            }
+            equipHasControl = active;
+            requireRelease = trigger || !active;
+            return;
+        }
         bool continuingInterval = triggerHeld && cooldown > 0f && dt <= RepeatDelay;
         cooldown -= dt;
         if (!active)
@@ -121,6 +135,30 @@ public sealed partial class BenSongFirstPersonView
         }
         if (!trigger && cooldown < 0f) cooldown = 0f;
         triggerHeld = trigger;
+    }
+
+    // Called once on spawn, and again explicitly when a weapon is equipped.
+    public void PlayEquip()
+    {
+        ResetAim();
+        if (foley)
+        {
+            foley.Stop();
+            foley.clip = null;
+        }
+        shotOffset = shotVelocity = Vector3.zero;
+        equipHasControl = false;
+        StartAction(Pose.Equip);
+    }
+
+    void AdvanceEquip(float previous, float now)
+    {
+        if (!foley || !equipSound || previous >= EquipSoundStart || now < EquipSoundStart) return;
+        float offset = now - EquipSoundStart;
+        if (offset >= equipSound.length) return;
+        foley.clip = equipSound;
+        foley.time = offset;
+        foley.Play();
     }
 
     void StartAction(Pose pose)
