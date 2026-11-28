@@ -89,6 +89,21 @@ Shader "Hidden/MuaQuaBenSong/DistantSharpen"
                                                : LinearEyeDepth(depth, _ZBufferParams);
             }
 
+            float FoliageSharpenWeight(int2 pixel, float3 center)
+            {
+                // Use the local patch so a single bright blade cannot switch the weight on and off.
+                float3 mean = (center + CasLoad(pixel + int2(-1, 0)) + CasLoad(pixel + int2(1, 0))
+                                      + CasLoad(pixel + int2(0, -1)) + CasLoad(pixel + int2(0, 1))) * 0.2;
+                if (_DistantSharpenPaperWhite > 0.0)
+                    mean /= _DistantSharpenPaperWhite;
+
+                float greenDominance = (mean.g - max(mean.r, mean.b)) / max(mean.g, 1e-4);
+                float foliage = smoothstep(0.055, 0.20, greenDominance);
+                float luminance = dot(mean, float3(0.2126, 0.7152, 0.0722));
+                float shade = 1.0 - smoothstep(0.010, 0.021, luminance);
+                return 1.0 - 0.88 * foliage * shade;
+            }
+
             float4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -96,6 +111,7 @@ Shader "Hidden/MuaQuaBenSong/DistantSharpen"
                 float4 source = LOAD_TEXTURE2D_X(_CustomPostProcessInput, pixel);
                 float blend = _DistantSharpenStrength * smoothstep(1.0, 3.0, ClosestEyeDepth(input.positionCS.xy));
                 if (blend <= 0.0) return source;
+                blend *= FoliageSharpenWeight(int2(pixel), source.rgb);
 
                 // Same FidelityFX filter and maximum sharpness as HDRP's CAS resolve.
                 // Identical input/output dimensions select the cheaper sharpen-only kernel.
