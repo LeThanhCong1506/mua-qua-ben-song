@@ -95,7 +95,8 @@ public static class BenSongWeather
             bounceSettings.FindProperty(field).FindPropertyRelative("m_OverrideState").boolValue = true;
         bounceSettings.ApplyModifiedPropertiesWithoutUndo();
         bounce.maxRaySteps = 12;
-        bounce.halfResolutionDenoiserSS = true;
+        // Filter at display resolution so the half-resolution rays don't leave a grid on skin.
+        bounce.halfResolutionDenoiserSS = false;
         bounce.secondDenoiserPassSS = false;
         bounce.depthBufferThickness.Override(.10f);
         var indirect = Component<IndirectLightingController>(profile);
