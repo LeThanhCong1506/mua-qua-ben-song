@@ -42,6 +42,14 @@ def refine_left_skin(atlas, guide, hands, semantic):
     key = row, col
     current = np.asarray(atlas)[key].astype(np.float32)
     native = np.asarray(guide)[key].astype(np.float32)
+    # The thumb pad remains in front of the camera in the relaxed pose. Transfer
+    # only native middle frequencies here: its join has no uniform tint/gloss.
+    thenar = (_smoothstep((.32 - hand.dorsal)/.82)
+              * _smoothstep((hand.distance - .021)/.032)
+              * (1. - _smoothstep((hand.distance - .10)/.033))
+              * (.70 + .30*_smoothstep((hand.thumbward + .017)/.039))
+              * (1. - _smoothstep((hand.distal_influence - .08)/.32))
+              * _smoothstep((edge - 1.5)/15.) * support[uv]).astype(np.float32)
 
     def blur_samples(values, sigma):
         # A normalized blur samples only hand texels, even beside the face
@@ -64,6 +72,12 @@ def refine_left_skin(atlas, guide, hands, semantic):
                   + .56*dorsal[:, None]*np.clip(native_broad - back_median, -22., 22.))
         tone = dorsal[:, None]*[7., 4., 2.] - palm[:, None]*[7., 7., 9.]
         delta = pattern_weight[:, None]*detail + tone
+        # Signed, zero-DC contrast of the original flexion lines and fleshy
+        # pads. Avoid reintroducing photographed shading from an adjoining island.
+        narrow = blur_samples(native, 1.0)
+        wide = blur_samples(native, 6.0)
+        pigment = .82*(narrow - wide) + 1.18*(wide - native_broad)
+        pad_detail = np.clip(pigment, -13., 10.)
     elif semantic == "Surface":
         rough = native[:, 1:2]
         medium = blur_samples(rough, 2.)
@@ -75,6 +89,9 @@ def refine_left_skin(atlas, guide, hands, semantic):
         # Lift the glossier original ridges most; preserve fold-to-pad variation.
         glossy = np.clip((177. - current[:, 1])/40., 0., 1.)
         delta[:, 1] = dorsal*(16. + 13.*glossy) + palm*8. + pattern_weight*variation[:, 0]
+        pad_detail = np.zeros_like(current)
+        # Authored roughness follows the flexion lines independently of color.
+        pad_detail[:, 1] = np.clip(1.15*(medium - broad) + .47*(rough - medium), -15., 15.)[:, 0]
     elif semantic == "Normal":
         # Resolve native tangent-space folds in raking light. Suppress the
         # finest isotropic grain locally rather than sharpening every pore.
@@ -91,11 +108,18 @@ def refine_left_skin(atlas, guide, hands, semantic):
         updated[:, :2] += weight[:, None]*extra
         updated[:, 2] += weight*(127.5*(z + 1.) - current[:, 2])
         delta = None
+        # Raise the slopes on the flanks of native folds, preserving their
+        # direction and the smooth center of each pad.
+        slope = np.clip(.72*large_fold, -12., 12.) * thenar[:, None]
+        xy = (updated[:, :2] + slope - 127.5) / 127.5
+        z = np.sqrt(np.maximum(0., 1. - np.sum(xy*xy, axis=1)))
+        updated[:, :2] += slope
+        updated[:, 2] += thenar*(127.5*(z + 1.) - updated[:, 2])
     else:
         raise ValueError(f"Unknown skin texture semantic: {semantic}")
 
     if delta is not None:
-        updated = current + weight[:, None]*delta
+        updated = current + weight[:, None]*delta + thenar[:, None]*pad_detail
     pixels = np.array(atlas)
     rounded = np.rint(np.clip(updated, 0., 255.)).astype(np.uint8)
     pixels[key] = rounded
