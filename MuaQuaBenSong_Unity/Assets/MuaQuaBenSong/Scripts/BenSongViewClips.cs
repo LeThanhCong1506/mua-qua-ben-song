@@ -199,6 +199,11 @@ public sealed class BenSongViewClips : MonoBehaviour
             ? Ramp(.09f, .15f, phase) * (1f - Ramp(.71f, .79f, phase)) * actionWeight : 0f;
         float leaveGrip = pose == BenSongFirstPersonView.Pose.Reload
             ? Ramp(.02f, .11f, phase) * (1f - Ramp(.79f, .93f, phase)) * actionWeight : 0f;
+        if (pose == BenSongFirstPersonView.Pose.Reload && reload.name == "RELOAD2")
+        {
+            // The support hand leaves by frame 6 and closes on the wood again at frame 54.
+            leaveGrip = Ramp(0f, 6f / 104f, phase) * (1f - Ramp(46f / 104f, 54f / 104f, phase)) * actionWeight;
+        }
         // Both wrists are evaluated from the authored pose on each sample.
         rightHand.position += prop.TransformDirection(rightHandCm * .01f);
         if (slider && pose == BenSongFirstPersonView.Pose.Reload && reload.name == "RELOAD2")
@@ -207,8 +212,36 @@ public sealed class BenSongViewClips : MonoBehaviour
             float touch = Ramp(.56f, .605f, phase) * (1f - Ramp(.702f, .735f, phase));
             rightHand.position += prop.TransformVector(new Vector3(.001f, .0309f, -.0122f)) * (touch * actionWeight);
         }
-        leftHand.position += prop.TransformDirection(leftHoldCm * (.01f * (1f - leaveGrip)))
-            + movingAccessory.TransformDirection(leftReloadCm * (.01f * contact));
+        Vector3 gripOffset = prop.TransformDirection(leftHoldCm * (.01f * (1f - leaveGrip)));
+        if (gripOffset.sqrMagnitude > 1e-12f)
+            MoveSupportArm(leftHand, gripOffset);
+        leftHand.position += movingAccessory.TransformDirection(leftReloadCm * (.01f * contact));
+    }
+
+    static void MoveSupportArm(Transform wrist, Vector3 offset)
+    {
+        var elbow = wrist.parent;
+        var shoulder = elbow ? elbow.parent : null;
+        if (!shoulder) return;
+
+        // Preserve both bone lengths, the authored elbow bend and the finger pose.
+        Vector3 upper = elbow.position - shoulder.position;
+        Vector3 lower = wrist.position - elbow.position;
+        Vector3 reach = wrist.position + offset - shoulder.position;
+        float upperLength = upper.magnitude, lowerLength = lower.magnitude;
+        Vector3 bendNormal = Vector3.Cross(upper, lower).normalized;
+        if (upperLength < .0001f || lowerLength < .0001f || reach.sqrMagnitude < 1e-8f || bendNormal == Vector3.zero) return;
+
+        Vector3 axis = reach.normalized;
+        float length = Mathf.Clamp(reach.magnitude, Mathf.Abs(upperLength - lowerLength) + .00001f, upperLength + lowerLength - .00001f);
+        float along = (upperLength * upperLength - lowerLength * lowerLength + length * length) / (2f * length);
+        float across = Mathf.Sqrt(Mathf.Max(0f, upperLength * upperLength - along * along));
+        Vector3 newUpper = axis * along + Vector3.Cross(axis, bendNormal).normalized * across;
+        Vector3 goal = shoulder.position + axis * length;
+        Quaternion handRotation = wrist.rotation;
+        shoulder.rotation = Quaternion.FromToRotation(upper, newUpper) * shoulder.rotation;
+        elbow.rotation = Quaternion.FromToRotation(wrist.position - elbow.position, goal - elbow.position) * elbow.rotation;
+        wrist.rotation = handRotation;
     }
 
     static float Ramp(float start, float end, float phase) =>

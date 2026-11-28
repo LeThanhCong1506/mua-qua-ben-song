@@ -338,7 +338,7 @@ MonoBehaviour:
   sliderTravelCm: 7.9
   propCm: {x: 0.04, y: 5.2, z: -0.05}
   rightHandCm: {x: 0, y: -1.2, z: 0}
-  leftHoldCm: {x: 0, y: 0, z: 0}
+  leftHoldCm: {x: 0, y: 6.5, z: 0}
   leftReloadCm: {x: 0, y: 0, z: 0}
   accessoryCm: {x: -0.01, y: 1.9, z: -4.13}
   accessoryEuler: {x: -1.98, y: 0, z: 0}
