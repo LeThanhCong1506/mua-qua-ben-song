@@ -73,7 +73,7 @@ public sealed partial class BenSongFirstPersonView
         float x = w * .5f, y = h * .5f;
         if (navigation.GameplayInputActive)
         {
-            if (aimWeight < .96f && !navigation.IsSprinting && current != Pose.Reload && current != Pose.Equip)
+            if (aimWeight < .96f && !navigation.IsSprinting && current != Pose.Reload && current != Pose.Equip && stowElapsed == 0f)
             {
                 Rect viewport = playerCamera ? playerCamera.pixelRect : new Rect(0f, 0f, Screen.width, Screen.height);
                 float centerX = viewport.center.x / scale;
@@ -97,18 +97,28 @@ public sealed partial class BenSongFirstPersonView
         }
         Label(new Rect(w-150f, h-72f, 75f, 47f), magazineLabel, numberText);
         Label(new Rect(w-72f, h-63f, 47f, 36f), reserveLabel, hudText);
+        DrawWeaponSlot(w-82f, h-26f, 1, "1");
+        DrawWeaponSlot(w-51f, h-26f, 2, "2");
         string ammoHint = current == Pose.Reload ? "Đang nạp…" :
             Magazine == 0 ? (Reserve > 0 ? "R   Nạp đạn" : "Tìm giỏ tiếp tế") : "";
         if (ammoHint.Length > 0) Label(new Rect(w-255f, h-98f, 229f, 28f), ammoHint, hudText);
         Label(new Rect(17f, h-44f, 110f, 27f), "F1   Điều khiển", promptText);
         if (showControls)
         {
-            Fill(18f, h-170f, 350f, 122f, new Color(.04f, .05f, .045f, .83f));
-            Label(new Rect(27f, h-165f, 330f, 110f),
-                "WASD   Di chuyển     Shift   Chạy\nSpace   Nhảy     C   Ngồi / trượt     Ctrl   Nằm\nChuột phải   Ngắm     Chuột trái   Bắn\nR   Nạp     F   Tương tác     Esc   Thả chuột", promptText);
+            Fill(18f, h-190f, 350f, 142f, new Color(.04f, .05f, .045f, .83f));
+            Label(new Rect(27f, h-185f, 330f, 130f),
+                "WASD   Di chuyển     Shift   Chạy\nSpace   Nhảy     C   Ngồi / trượt     Ctrl   Nằm\nChuột phải   Ngắm     Chuột trái   Bắn\n1 / 2   Đổi ô vũ khí (thử nghiệm)\nR   Nạp     F   Tương tác     Esc   Thả chuột", promptText);
         }
         GUI.color = oldColor;
         GUI.matrix = matrix;
+    }
+
+    void DrawWeaponSlot(float x, float y, int slot, string key)
+    {
+        bool selected = activeWeaponSlot == slot;
+        Fill(x, y, 26f, 19f, selected ? new Color(.30f, .38f, .27f, .92f) : new Color(.04f, .05f, .045f, .69f));
+        if (selected) Fill(x, y+18f, 26f, 1f, new Color(.76f, .83f, .67f, .9f));
+        Label(new Rect(x, y-1f, 26f, 20f), key, promptText);
     }
 
     static void Fill(float x, float y, float w, float h, Color color)

@@ -5,6 +5,7 @@ public sealed partial class BenSongFirstPersonView
     const int MagazineSize = 30;
     const int MaxReserve = 120;
     internal const float RepeatDelay = .105f;
+    const float StowSeconds = .24f;
 
     [Header("Âm thanh góc nhìn thứ nhất")]
     [SerializeField] AudioClip[] reportVariations;
@@ -29,6 +30,8 @@ public sealed partial class BenSongFirstPersonView
     AudioSource reports, foley;
     float aimWeight, restFov, cooldown;
     int variation;
+    int activeWeaponSlot = 1, requestedWeaponSlot = 1;
+    float stowElapsed;
     bool triggerHeld, requireRelease, haveAimSolution;
     bool equipHasControl;
     Quaternion aimCorrection = Quaternion.identity, shotAimCorrection = Quaternion.identity;
@@ -91,6 +94,21 @@ public sealed partial class BenSongFirstPersonView
             requireRelease = trigger || !active;
             return;
         }
+        bool switching = requestedWeaponSlot != activeWeaponSlot && current != Pose.Reload;
+        if (switching)
+        {
+            aim = trigger = reload = false;
+            if (active)
+            {
+                stowElapsed += dt;
+                if (stowElapsed >= StowSeconds)
+                {
+                    activeWeaponSlot = requestedWeaponSlot;
+                    PlayEquip();
+                    return;
+                }
+            }
+        }
         bool continuingInterval = triggerHeld && cooldown > 0f && dt <= RepeatDelay;
         cooldown -= dt;
         if (!active)
@@ -137,10 +155,18 @@ public sealed partial class BenSongFirstPersonView
         triggerHeld = trigger;
     }
 
+    void SelectWeaponSlot(int slot)
+    {
+        // Before the lowering animation starts, choosing the current slot cancels a queued switch.
+        if (stowElapsed == 0f || slot != activeWeaponSlot)
+            requestedWeaponSlot = slot;
+    }
+
     // Called once on spawn, and again explicitly when a weapon is equipped.
     public void PlayEquip()
     {
         ResetAim();
+        stowElapsed = 0f;
         if (foley)
         {
             foley.Stop();

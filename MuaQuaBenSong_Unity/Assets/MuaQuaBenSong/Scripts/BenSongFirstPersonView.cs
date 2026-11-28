@@ -126,6 +126,11 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         bool active = navigation && navigation.GameplayInputActive && Application.isFocused &&
             Time.timeScale > 0f && GUIUtility.hotControl == 0 &&
             (!EventSystem.current || !EventSystem.current.IsPointerOverGameObject());
+        if (active && !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt))
+        {
+            if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1)) SelectWeaponSlot(1);
+            else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) SelectWeaponSlot(2);
+        }
         TickControls(active, active && Input.GetMouseButton(1), active && Input.GetMouseButton(0),
             active && Input.GetKeyDown(KeyCode.R), Time.deltaTime);
     }
@@ -153,6 +158,12 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         float duration = Duration(current);
         AdvanceShotMotion(ref shotOffset, ref shotVelocity, dt);
         Sample(current, Mathf.Clamp01(elapsed / duration), breath, stride, walkWeight, turn, sprintWeight);
+        if (stowElapsed > 0f)
+        {
+            float lower = Ease(0f, StowSeconds, stowElapsed);
+            new RestPose(motion).Apply(motion, carryPivot, lower * new Vector3(-.038f, -.455f, -.022f),
+                lower * new Vector3(6f, -2.5f, -1.8f));
+        }
         UpdateShotGlints();
         UpdateMuzzleSmoke();
         if (current == Pose.Hold || (current == Pose.Equip && !equipHasControl)) return;
@@ -249,6 +260,8 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         transform.GetPositionAndRotation(out previousPosition, out previousRotation);
         current = Pose.Hold;
         elapsed = breath = stride = walkWeight = sprintWeight = 0f;
+        stowElapsed = 0f;
+        requestedWeaponSlot = activeWeaponSlot;
         aimDriftPhase = aimDriftDegrees = 0f;
         turn = Vector2.zero;
         shotOffset = shotVelocity = Vector3.zero;
