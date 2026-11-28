@@ -12,7 +12,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
     public const float EquipPlaybackSpeed = 1.30f;
     public const float EquipSeconds = EquipClipSeconds / EquipPlaybackSpeed;
     const float Cycle = Mathf.PI * 2f;
-    const float AimDriftScale = 1.30f;
+    const float AimDriftScale = 1.82f;
 
     [SerializeField] Transform motion;
     [SerializeField] Transform support;
@@ -409,8 +409,15 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         float side = .72f * Mathf.Sin(5f*p) + .28f * Mathf.Sin(8f*p + .8f);
         float lift = .68f * Mathf.Sin(7f*p + 1.2f) + .32f * Mathf.Sin(4f*p - .6f);
         float footfall = .35f * Mathf.Clamp01(walking / .68f);
-        var angles = new Vector3(-Mathf.Lerp(lift, Mathf.Cos(2f*step), footfall),
-            Mathf.Lerp(side, Mathf.Sin(step), footfall), 0f) * (aim * aimDriftDegrees * AimDriftScale);
+        lift = Mathf.Lerp(lift, Mathf.Cos(2f*step), footfall);
+        side = Mathf.Lerp(side, Mathf.Sin(step), footfall);
+
+        // Brief finger and wrist motion, on the same continuous 32-second clock as the slow sway.
+        float pulse = Mathf.Max(0f, Mathf.Sin(19f*p + .85f*Mathf.Sin(5f*p)));
+        float tremor = .065f * pulse * pulse;
+        side += tremor * (1f - Mathf.Abs(side)) * Mathf.Sin(103f*p + .6f*Mathf.Sin(9f*p));
+        lift += tremor * (1f - Mathf.Abs(lift)) * Mathf.Sin(87f*p + 1.1f);
+        var angles = new Vector3(-lift, side, 0f) * (aim * aimDriftDegrees * AimDriftScale);
         // Rotate the model around the eye so the two sight marks continue to read as one.
         var eye = playerCamera.transform;
         var rotation = eye.rotation * Quaternion.Euler(angles) * Quaternion.Inverse(eye.rotation);
