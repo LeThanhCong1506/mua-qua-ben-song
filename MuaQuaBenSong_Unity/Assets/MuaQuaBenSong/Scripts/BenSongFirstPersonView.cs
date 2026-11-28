@@ -13,6 +13,8 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
     public const float EquipSeconds = EquipClipSeconds / EquipPlaybackSpeed;
     const float Cycle = Mathf.PI * 2f;
     const float AimDriftScale = 1.82f;
+    const float StandingSwayDegrees = .15890688f;
+    const float WalkingSwayDegrees = .3240864f;
 
     [SerializeField] Transform motion;
     [SerializeField] Transform support;
@@ -149,9 +151,9 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         aimDriftPhase = Mathf.Repeat(aimDriftPhase + dt * (Cycle / 32f), Cycle);
         if (navigation)
         {
-            float still = navigation.Posture == XemBenSong.Stance.Crouched ? .05854464f : .15890688f;
-            float target = navigation.Posture == XemBenSong.Stance.Prone ? .00266112f :
-                Mathf.Lerp(still, .3240864f, walkWeight / .68f);
+            float still = navigation.Posture == XemBenSong.Stance.Crouched ? .60f * StandingSwayDegrees : StandingSwayDegrees;
+            float target = navigation.Posture == XemBenSong.Stance.Prone ? .30f * StandingSwayDegrees :
+                Mathf.Lerp(still, WalkingSwayDegrees, walkWeight / .68f);
             bool carrying = (current == Pose.Hold || current == Pose.Fire) && stowElapsed == 0f;
             target *= carrying ? 1f - sprintWeight : 0f;
             aimDriftDegrees = Mathf.MoveTowards(aimDriftDegrees, target, .40f * dt);
@@ -413,8 +415,9 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         side = Mathf.Lerp(side, Mathf.Sin(step), footfall);
 
         // Keep the fine motion running even at the ends of the slow arc.
-        float upright = Mathf.InverseLerp(.05854464f, .3240864f, aimDriftDegrees);
-        float tremor = .026f * Mathf.Lerp(1.30f, 1.42f, upright);
+        // All stationary poses share the standing timbre so their slow and fine motion scale together.
+        float walkingBoost = Mathf.InverseLerp(StandingSwayDegrees, WalkingSwayDegrees, aimDriftDegrees);
+        float tremor = .026f * Mathf.Lerp(1.3453543f, 1.42f, walkingBoost);
         float sideTremor = tremor * (1f - .5f*Mathf.Abs(side)) * Mathf.Sin(103f*p + .6f*Mathf.Sin(9f*p));
         float liftTremor = tremor * (1f - .5f*Mathf.Abs(lift)) * Mathf.Sin(87f*p + 1.1f + .4f*Mathf.Sin(7f*p));
         float strength = Mathf.Lerp(.85f, 1f, aim) * aimDriftDegrees * AimDriftScale;
