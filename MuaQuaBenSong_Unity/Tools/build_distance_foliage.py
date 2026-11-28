@@ -66,6 +66,10 @@ def main():
     with tempfile.TemporaryDirectory() as temporary:
         for species, ratio in RATIOS.items():
             packed = Path(temporary) / f'{species}_LOD2.glb'
+            if species == 'ban_chua':
+                from build_ban_chua import build_distance
+                build_distance(2, out / packed.name)
+                continue
             source = lod / f'{species}_LOD1.glb'
             subprocess.run([*pack, '-i', str(source), '-o', str(packed), '-si', str(ratio),
                             '-sa', '-noq', '-kn', '-km', '-ke'], check=True)

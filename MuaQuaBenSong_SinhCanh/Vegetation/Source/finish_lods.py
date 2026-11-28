@@ -133,6 +133,10 @@ def main():
         cmd=pack_command(options.gltfpack)
         for name,ratio in RATIOS.items():
             dest=lod_path(name);temp=dest.with_suffix(".building.glb")
+            if name == 'ban_chua':
+                from build_ban_chua import build_distance
+                build_distance(1, dest)
+                continue
             result=subprocess.run([*cmd,"-i",str(VEG/(name+".glb")),"-o",str(temp),"-si",str(ratio),
                                    "-sa","-noq","-kn","-km","-ke"],capture_output=True,text=True)
             if result.returncode:raise RuntimeError(result.stderr or result.stdout or f"gltfpack failed for {name}")

@@ -5,6 +5,7 @@ import math
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 from scene_glb import Scene
+from growth_forks import Limb, merge_junction_normals, emit_twig
 
 
 class Mesh:
@@ -168,7 +169,7 @@ def unwrap_buttress(points, ridge, anchor):
     return chart.reshape(rows, cols, 2)
 
 
-def tidal_bole(wood, roots):
+def tidal_bole(wood, roots, tier=0):
     # Cross-sections follow each buttress from the stem down to its buried toe.
     # The trunk and primary roots share vertices at every junction.
     theta = np.linspace(0, math.tau, 97)
@@ -208,11 +209,24 @@ def tidal_bole(wood, roots):
     along[1:] = np.cumsum(np.linalg.norm(np.diff(rings, axis=0), axis=2), axis=0)
     # V runs continuously along each growth line, even as it turns horizontal.
     uvs = np.stack((np.broadcast_to(2*theta/math.tau, along.shape), along/.9), axis=2)
+    if tier:
+        # Sample the same buttresses and soil contact at the projected pixel scale.
+        rows = {1:[5,7,9,11,14,16,18],2:[5,8,12,18],3:[5,12,18]}[tier]
+        stride = {1:3,2:8,3:16}[tier]
+        root_rings = rings[rows,::stride]
+        root_uv = uvs[rows,::stride]
+        wood.rings(root_rings,root_uv)
+        perimeter=root_rings[-1,:-1]
+        base=np.vstack((perimeter,perimeter.mean(axis=0)))
+        k=np.arange(len(perimeter))
+        wood.push(base,base[:,[0,2]]/.76,np.column_stack((k,(k+1)%len(k),np.full_like(k,len(k)))))
+        return root_rings[0,:-1],root_uv[0,:-1]
     complete = Mesh()
     complete.rings(rings, uvs)
     smooth = np.asarray(complete.n).reshape(rings.shape)
     collar = 6
-    wood.rings(rings[:collar+1], uvs[:collar+1], smooth[:collar+1])
+    splice = 5
+    wood.rings(rings[splice:collar+1], uvs[splice:collar+1], smooth[splice:collar+1])
     sides = len(theta)-1
     peaks = np.sort(root_angle % math.tau)*sides/math.tau
     cuts = np.rint(.5*(peaks+np.r_[peaks[1:],peaks[0]+sides])).astype(int)
@@ -260,9 +274,10 @@ def tidal_bole(wood, roots):
         uv = np.stack(np.broadcast_arrays(.31*circle[None,:]/math.tau+i*.18,
                                           distance[:,None]/.9+i*.27), axis=2)
         wood.rings(sleeve, uv)
+    return rings[splice,:-1], uvs[splice,:-1]
 
 
-def broadleaf(path):
+def broadleaf(path,tier=0):
     s=Scene();bark=woody_material(s);skin=s.texture('Broadleaf branch spray',pixels(foliage_card(),'PNG'),'image/png')
     leaf=s.insert('materials',{'name':'Bần · twigs and broad foliage','alphaMode':'MASK','alphaCutoff':.36,'doubleSided':True,
         'pbrMetallicRoughness':{'baseColorTexture':{'index':skin},'roughnessFactor':.68,'metallicFactor':0}})
@@ -270,7 +285,15 @@ def broadleaf(path):
     fork=np.array([.11,1.30,-.08])
     leader=np.array([-.23,2.30,.16]); upper=np.array([-.46,3.06,.29])
     roots = [(i*.792+rng.normal(0,.18), rng.uniform(.62,1.22)) for i in range(8)]
-    tidal_bole(wood, roots)
+    foot, foot_uv = tidal_bole(wood, roots, tier)
+    bole = Limb([(.105,.90,-.046), fork, (-.018,1.74,.031), leader, (-.34,2.70,.22), upper],
+                [.211,.196,.170,.136,.095,.043], [1.,0.,0.], [24,12,7,5][tier])
+    bole.base = foot
+    bole.base_uv = foot_uv
+    bole.wrap = 2.
+    bole.uv_origin[1] = foot_uv[:,1].mean()
+    # A separate station for each primary limb gives neighboring shoulders room to grow.
+    heights = [1.224,1.720,1.968,2.500,1.352,1.534,2.168,2.680,1.749]
     for j in range(9):
         a=j*2.395+rng.uniform(-.32,.32);u=np.array([np.cos(a),0,np.sin(a)])
         # Branch collars leave the crooked bole at different elevations and angles.
@@ -279,18 +302,23 @@ def broadleaf(path):
         lateral=rng.uniform(.84,1.92);mid=collar+u*rng.uniform(.30,.65)+[0,rng.uniform(.35,.81),0]
         shoulder=mid+u*rng.uniform(.18,.54)+np.array([.15*math.sin(a),rng.uniform(.15,.42),.10*math.cos(a)])
         top=shoulder+u*lateral+[0,rng.uniform(.42,1.01),0]
-        wood.tube([collar,mid,shoulder,top],[rng.uniform(.074,.12),.060,.045,.019],10)
+        start = np.interp(heights[j], [pt[1] for pt in bole.curve(bole.stations)], bole.stations)
+        primary = bole.attach(start, [collar,mid,shoulder,top],
+                              [rng.uniform(.074,.12),.060,.045,.014], [12,7,4,3][tier])
         for k in range(4):
             a2=a+rng.uniform(-1.2,1.16);u2=np.array([np.cos(a2),0,np.sin(a2)])
             origin=mid*(1-k*.23)+top*(k*.23)
             kn=origin+u2*rng.uniform(.46,1.26)+[0,rng.uniform(.35,1.1),0]
             end=kn+u2*rng.uniform(.46,1.1)+[0,rng.uniform(.12,.69),0]
-            wood.tube([origin,kn,end],[.047,.031,.012],6)
+            start = primary.stations[1]+k*.23*(primary.stations[-1]-primary.stations[1])
+            secondary = primary.attach(start, [origin,kn,end], [.042-.003*k,.026,.009], [7,4,3,3][tier])
             for k2 in range(13):
                 theta=a2+rng.uniform(-1.9,1.9);u3=np.array([np.cos(theta),0,np.sin(theta)])
                 t=rng.uniform(.12,1.);twig=kn*(1-t)+end*t;p=twig+u3*rng.uniform(.04,.32)
                 direction=u3*rng.uniform(.40,.80)+np.array([0,rng.uniform(-.21,.63),0])
-                wood.tube([twig,p,p+direction*.27],[.010,.007,.002],4)
+                onset = secondary.stations[1]*(1-t)+secondary.stations[-1]*t
+                if not tier:
+                    emit_twig(wood, secondary.curve(onset), p, p+direction*.27)
                 lateral=np.cross(direction,[0,1,0]);lateral/=max(.001,np.linalg.norm(lateral))
                 lateral*=rng.uniform(.23,.40);lateral[1]=rng.uniform(-.36,.36)
                 direction[1]+=rng.uniform(-.24,.24)
@@ -306,6 +334,15 @@ def broadleaf(path):
                         for ii in range(2):
                             q=(jj-1)*3+ii;faces.extend([(q,q+3,q+1),(q+1,q+3,q+4)])
                 sprays.push(points,uv,faces)
+    first = len(wood.p)
+    if tier >= 2:
+        # Only limbs wide enough to affect the silhouette at these distances survive.
+        leaders = (0,1,2,3,4,5,6,7,8) if tier == 2 else (0,1,3,5)
+        bole.grafts = [bole.grafts[i] for i in leaders]
+        for *_,primary in bole.grafts:
+            primary.grafts = []
+    bole.emit(wood,tier)
+    merge_junction_normals(wood, first, tier)
     wood.save(s,'Forked woody trunk, branches and tidal roots',bark);sprays.save(s,'Fine broadleaf sprays',leaf);s.save(path)
 
 
@@ -318,4 +355,5 @@ def ensure_modules(root):
     for name,func in [('ban_chua',broadleaf),('luc_binh',floating),('go_dat_bo',litter),('co_bo_thap',creeping)]:
         p=veg/(name+'.glb')
         source=Path(__file__) if name=='ban_chua' else plant_source
-        if not p.exists() or p.stat().st_mtime<source.stat().st_mtime:func(p)
+        sources = [source, source.with_name('growth_forks.py')] if name=='ban_chua' else [source]
+        if not p.exists() or any(p.stat().st_mtime<s.stat().st_mtime for s in sources):func(p)

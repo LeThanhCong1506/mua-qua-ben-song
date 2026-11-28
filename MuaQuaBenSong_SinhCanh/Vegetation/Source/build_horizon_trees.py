@@ -208,6 +208,10 @@ def save(doc, surfaces, path):
 
 
 def build(species, output, executable):
+    if species == 'ban_chua':
+        from build_ban_chua import build_distance
+        build_distance(3, output)
+        return
     source = FAR / (species + "_LOD2.glb")
     src, parts = read_primitives(source)
     full, blob, _ = read_model(ART / (species + ".glb"))
