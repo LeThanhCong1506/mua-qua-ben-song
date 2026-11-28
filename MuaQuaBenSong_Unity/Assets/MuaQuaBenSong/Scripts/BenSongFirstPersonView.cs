@@ -147,11 +147,13 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         float aim = UsesClips ? Mathf.SmoothStep(0f, 1f, aimWeight) : 0f;
         breath = Mathf.Repeat(breath + dt * rate * (1f - aim), Cycle);
         aimDriftPhase = Mathf.Repeat(aimDriftPhase + dt * (Cycle / 32f), Cycle);
-        if (navigation && aim > 0f)
+        if (navigation)
         {
             float still = navigation.Posture == XemBenSong.Stance.Crouched ? .05854464f : .15890688f;
             float target = navigation.Posture == XemBenSong.Stance.Prone ? .00266112f :
                 Mathf.Lerp(still, .3240864f, walkWeight / .68f);
+            bool carrying = (current == Pose.Hold || current == Pose.Fire) && stowElapsed == 0f;
+            target *= carrying ? 1f - sprintWeight : 0f;
             aimDriftDegrees = Mathf.MoveTowards(aimDriftDegrees, target, .40f * dt);
         }
         else aimDriftDegrees = 0f;
@@ -370,11 +372,8 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
             authoredClips.Sample(pose, t, breathing / Cycle, previewing ? 0f : Time.deltaTime);
             // Solve the rest framing first. Otherwise entering aim mid-shot can bake the
             // displaced pose into the optical alignment until the entire burst finishes.
-            if (aim > 0f)
-            {
-                FrameAim();
-                ApplyAimDrift(aim, step, walking);
-            }
+            if (aim > 0f) FrameAim();
+            if (!previewing) ApplyHandSway(aim, step, walking);
             ApplyShotMotion(kick);
             if (flash && pose == Pose.Fire) flash.position = authoredClips.FlashAnchor.position;
             // Flash is a visual accent only, synchronized to seconds from the action start.
@@ -397,11 +396,12 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
 
         carryRest.Apply(motion, carryPivot, offset, angles);
         supportRest.Apply(support, supportPivot, handOffset, handAngles);
+        if (!previewing) ApplyHandSway(Mathf.SmoothStep(0f, 1f, aimWeight), step, walking);
         ApplyShotMotion(kick);
         SampleFlash(pose, t * FireSeconds);
     }
 
-    void ApplyAimDrift(float aim, float step, float walking)
+    void ApplyHandSway(float aim, float step, float walking)
     {
         if (aimDriftDegrees <= 0f || !playerCamera) return;
         // A slow, smooth path with different phases on each axis; blend in the current step.
@@ -414,10 +414,14 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
 
         // Brief finger and wrist motion, on the same continuous 32-second clock as the slow sway.
         float pulse = Mathf.Max(0f, Mathf.Sin(19f*p + .85f*Mathf.Sin(5f*p)));
-        float tremor = .065f * pulse * pulse;
-        side += tremor * (1f - Mathf.Abs(side)) * Mathf.Sin(103f*p + .6f*Mathf.Sin(9f*p));
-        lift += tremor * (1f - Mathf.Abs(lift)) * Mathf.Sin(87f*p + 1.1f);
-        var angles = new Vector3(-lift, side, 0f) * (aim * aimDriftDegrees * AimDriftScale);
+        // Scale the slow arc and the faster pulses independently. The smoothed stance
+        // amplitude also eases the extra tremor in as the player stands up or walks.
+        float upright = Mathf.InverseLerp(.05854464f, .3240864f, aimDriftDegrees);
+        float tremor = .065f * Mathf.Lerp(1.30f, 1.42f, upright) * pulse * pulse;
+        float sideTremor = tremor * (1f - Mathf.Abs(side)) * Mathf.Sin(103f*p + .6f*Mathf.Sin(9f*p));
+        float liftTremor = tremor * (1f - Mathf.Abs(lift)) * Mathf.Sin(87f*p + 1.1f);
+        float strength = Mathf.Lerp(.85f, 1f, aim) * aimDriftDegrees * AimDriftScale;
+        var angles = new Vector3(-1.08f*lift - liftTremor, 1.08f*side + sideTremor, 0f) * strength;
         // Rotate the model around the eye so the two sight marks continue to read as one.
         var eye = playerCamera.transform;
         var rotation = eye.rotation * Quaternion.Euler(angles) * Quaternion.Inverse(eye.rotation);
