@@ -319,14 +319,26 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         if (pose == Pose.Equip)
         {
             float seconds = t * EquipSeconds;
-            float entering = 1f - Ease(-.045f, .88f, seconds);
-            float lifted = Ease(.12f, .91f, seconds) * (1f - Ease(1.54f, 2.19f, seconds));
-            float crest = Ease(.30f, .86f, seconds) * (1f - Ease(.86f, 1.43f, seconds));
+            // The clip also rotates as it rises. This envelope rate makes the combined
+            // silhouette cross from the bottom edge to the upper quarter 10% faster.
+            const float liftEnvelopeRate = 1.135f;
+            float liftTime = seconds * liftEnvelopeRate;
+            float entering = 1f - Ease(-.045f, .88f, liftTime);
+            float lifted = Ease(.12f, .91f, liftTime) * (1f - Ease(1.54f, 2.19f, seconds));
+            float crest = Ease(.30f, .86f, liftTime) * (1f - Ease(.86f / liftEnvelopeRate, 1.43f, seconds));
             float settling = Ease(1.77f, 2.14f, seconds) * (1f - Ease(2.14f, 2.40f, seconds));
             offset += new Vector3(-.038f*entering - .009f*lifted + .005f*settling,
                 -.455f*entering + .014f*lifted + .012f*crest - .008f*settling, -.022f*entering);
             angles += new Vector3(6f*entering - 1.8f*lifted + 1.1f*settling,
                 -2.5f*entering - 1.5f*lifted + .55f*settling, -1.8f*lifted - 1.6f*crest + .7f*settling);
+
+            // The load shifts across both arms together. Let the roll trail the lateral movement.
+            float weight = Ease(.12f, .64f, seconds) * (1f - Ease(1.86f, EquipSeconds, seconds));
+            float side = Mathf.Sin(3.7f * seconds - .55f) + .23f * Mathf.Sin(6.1f * seconds + .58f);
+            float rise = Mathf.Sin(2.75f * seconds + .63f);
+            float roll = Mathf.Sin(3.7f * seconds - .83f);
+            offset += weight * new Vector3(.0017f * side, .00085f * rise, 0f);
+            angles += weight * new Vector3(-.065f * rise, .11f * side, -.22f * roll);
         }
         var kick = shotOffset;
         if (previewing)
