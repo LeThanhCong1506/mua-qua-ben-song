@@ -130,7 +130,9 @@ public static class BenSongWeather
         serializedReflection.ApplyModifiedPropertiesWithoutUndo();
         var blur = Component<MotionBlur>(profile);
         blur.intensity.Override(0f);
-        foreach (var component in new VolumeComponent[]{environment,sky,fog,exposure,grade,shadows,bounce,indirect,occlusion,contact,reflection,blur})
+        var distantSharpen = Component<BenSongDistantSharpen>(profile);
+        distantSharpen.strength.Override(.75f);
+        foreach (var component in new VolumeComponent[]{environment,sky,fog,exposure,grade,shadows,bounce,indirect,occlusion,contact,reflection,blur,distantSharpen})
             EditorUtility.SetDirty(component);
         EditorUtility.SetDirty(profile);
         AssetDatabase.SaveAssetIfDirty(profile);
