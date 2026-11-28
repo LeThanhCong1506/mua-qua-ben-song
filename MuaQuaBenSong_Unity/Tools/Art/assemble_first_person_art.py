@@ -25,6 +25,7 @@ from first_person_hand_shape import reshape_hands
 from first_person_left_skin import refine_left_skin
 from first_person_nails import prepare_nail_finish
 from first_person_skin import hand_surface_samples, stock_skin_atlas
+from first_person_thumb_web import match_thumb_web, thumb_web_samples
 import first_person_wrist_detail
 from roll_first_person_sleeves import forearm_wrist_rings, roll_sleeves
 
@@ -261,6 +262,10 @@ def main():
     def nails_for(size):
         return prepare_nail_finish(rig, size)
 
+    @lru_cache(maxsize=1)
+    def thumb_web_for(size):
+        return thumb_web_samples(rig, samples_for(size), size)
+
     def skin_atlas(bitmap, semantic):
         samples = samples_for(bitmap.size)
         native = bitmap
@@ -277,6 +282,8 @@ def main():
             atlas = nails_for(atlas.size)(atlas, semantic)
         if left_atlas is not None:
             atlas = refine_left_skin(atlas, native, samples, semantic)
+            if semantic in ("Color", "Surface"):
+                atlas = match_thumb_web(atlas, thumb_web_for(atlas.size), semantic)
         return atlas
 
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)

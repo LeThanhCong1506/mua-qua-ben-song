@@ -3,6 +3,7 @@
 import numpy as np
 from scipy.interpolate import CubicSpline
 
+from first_person_thumb_web import THUMB_WEB_CUT
 from roll_first_person_sleeves import frame_data, ring_data, unit
 from tripo_left_hand_fit import bending_samples, face_normals, smooth_surface
 
@@ -110,6 +111,34 @@ def _stable_size(rig, skin, ids, positions, faces, offset):
     return result[inverse]
 
 
+def _smooth_left_palm_edge(source, positions, faces, normals, tangents):
+    """Restore the original smooth edge from the thumb web to the index finger."""
+    # Atlas islands have separate vertex records. Deforming the hand can give
+    # the two records different shading although they still occupy one point.
+    # Include three adjoining vertices at either end, where the fitted normals
+    # gradually converge again on the surfaces of the thumb and index finger.
+    edge = [946, 1671, 969, *THUMB_WEB_CUT, 257, 270, 1422]
+    # Use the source's own smoothing groups and skin binding to distinguish
+    # a UV split from an intentionally sharp edge or independently moving skin.
+    identity = np.column_stack((source["POSITION"].round(6), source["NORMAL"].round(5),
+                                source["JOINTS_0"], source["WEIGHTS_0"]))
+    _, inverse = np.unique(identity, axis=0, return_inverse=True)
+    triangles = positions[faces].astype(float)
+    first = unit(np.roll(triangles, 1, axis=1) - triangles)
+    second = unit(np.roll(triangles, -1, axis=1) - triangles)
+    angles = np.arccos(np.clip(np.sum(first * second, axis=2), -1., 1.))
+    weights = np.bincount(faces.ravel(), weights=angles.ravel(), minlength=len(positions))
+    for group in np.unique(inverse[edge]):
+        indices = np.flatnonzero(inverse == group)
+        if np.ptp(source["TEXCOORD_0"][indices], axis=0).max() < 1.e-5:
+            continue
+        shared = unit(np.sum(normals[indices] * weights[indices, None], axis=0))
+        normals[indices] = shared
+        # The two islands retain their distinct UV directions and handedness.
+        tangent = tangents[indices, :3]
+        tangents[indices, :3] = unit(tangent - np.outer(tangent @ shared, shared))
+
+
 def reshape_hands(rig, out):
     """Adjust both assembled hands in place after building sleeves and donor fit."""
     src, _, sides = ring_data(rig)
@@ -164,5 +193,6 @@ def reshape_hands(rig, out):
         normals[ids] = normal @ axes.T
         tangents[ids, :3] = unit(tangent) @ axes.T
 
+    _smooth_left_palm_edge(src, pos, faces, normals, tangents)
     accessor = out.d["accessors"][attributes["POSITION"]]
     accessor["min"], accessor["max"] = pos.min(axis=0).tolist(), pos.max(axis=0).tolist()
