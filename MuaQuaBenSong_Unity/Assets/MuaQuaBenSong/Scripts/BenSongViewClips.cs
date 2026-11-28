@@ -36,11 +36,20 @@ public sealed class BenSongViewClips : MonoBehaviour
     PlayableGraph graph;
     AnimationMixerPlayable mixer;
     readonly AnimationClipPlayable[] tracks = new AnimationClipPlayable[4];
-    // This time map lines up the wrist and the animated accessory with the two accents of the equip sound.
-    static readonly AnimationCurve EquipClipPhase = new AnimationCurve(
-        new Keyframe(0f, .515f, .30f, .30f), new Keyframe(.34f, .62f, .25f, .25f),
-        new Keyframe(.56f, .665f, .33f, .33f), new Keyframe(.67f, .729f, .77f, .77f),
-        new Keyframe(.80f, .855f, .83f, .83f), new Keyframe(1f, 1f, .65f, .65f));
+    // Seconds in the entrance map to the source take. Both hands, the prop and
+    // the model-specific wrist adjustment must sample the same instant.
+    static readonly AnimationCurve equipSourceTime = new AnimationCurve(
+        Timing(0f,.515f,.040f), Timing(.35f,.529f,.052f), Timing(.64f,.551f,.090f),
+        Timing(.81f,.570f,.136f), Timing(.96f,.596f,.163f), Timing(1.09f,.616f,.168f),
+        Timing(1.23f,.642f,.229f), Timing(1.35f,.678f,.164f), Timing(1.51f,.696f,.096f),
+        Timing(1.57f,.701f,.071f), Timing(1.65f,.706f,.074f), Timing(1.75f,.715f,.126f),
+        Timing(1.84f,.734f,.284f), Timing(1.955f,.784f,.428f), Timing(2.09f,.841f,.430f),
+        Timing(2.22f,.898f,.494f), Timing(BenSongFirstPersonView.EquipSeconds,1f,.567f));
+
+    static Keyframe Timing(float seconds, float sourcePhase, float slope) =>
+        new Keyframe(seconds, sourcePhase, slope, slope);
+
+    public static float EquipSourcePhase(float seconds) => equipSourceTime.Evaluate(seconds);
     Vector3 propRest, flashRest;
     Transform slider;
     Vector3 sliderRest;
@@ -113,7 +122,7 @@ public sealed class BenSongViewClips : MonoBehaviour
             // The second half of this take animates the two wrists together with the moving model part.
             // The magazine exchange is already over when this entrance begins.
             pose = reload.name == "RELOAD2" ? BenSongFirstPersonView.Pose.Reload : BenSongFirstPersonView.Pose.Hold;
-            actionPhase = EquipClipPhase.Evaluate(Mathf.Clamp01(actionPhase));
+            actionPhase = EquipSourcePhase(Mathf.Clamp01(actionPhase) * BenSongFirstPersonView.EquipSeconds);
         }
         int active = (int)pose;
         float idleTime = Mathf.Repeat(idlePhase, 1f) * hold.length;
@@ -157,6 +166,11 @@ public sealed class BenSongViewClips : MonoBehaviour
     void AlignHands(BenSongFirstPersonView.Pose pose, float phase, float actionWeight, float sliderWeight)
     {
         if (!prop || !rightHand || !leftHand || !movingAccessory || !spareAccessory) return;
+        if (pose == BenSongFirstPersonView.Pose.Equip)
+        {
+            phase = EquipSourcePhase(phase * BenSongFirstPersonView.EquipSeconds);
+            pose = BenSongFirstPersonView.Pose.Reload;
+        }
         if (!restCaptured)
         {
             propRest = prop.localPosition;

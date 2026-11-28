@@ -8,7 +8,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
 
     public const float ReloadSeconds = 1.22f;
     public const float FireSeconds = .31f;
-    public const float EquipSeconds = 1.45f;
+    public const float EquipSeconds = 2.40f;
     const float Cycle = Mathf.PI * 2f;
     const float AimDriftScale = 1.30f;
 
@@ -319,14 +319,14 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         if (pose == Pose.Equip)
         {
             float seconds = t * EquipSeconds;
-            float entering = 1f - Ease(.025f, .445f, seconds);
-            float lifted = Ease(.075f, .45f, seconds) * (1f - Ease(.96f, 1.23f, seconds));
-            float crest = Ease(.23f, .435f, seconds) * (1f - Ease(.435f, .76f, seconds));
-            float settling = Ease(1.035f, 1.19f, seconds) * (1f - Ease(1.19f, 1.43f, seconds));
-            offset += new Vector3(-.065f*entering - .012f*lifted + .009f*settling,
-                -.73f*entering + .04f*lifted + .008f*crest - .018f*settling, -.042f*entering);
-            angles += new Vector3(11f*entering - 3.1f*lifted + 1.9f*settling,
-                -4f*entering - 2f*lifted + 1.1f*settling, -3f*lifted - 1.5f*crest + 1.2f*settling);
+            float entering = 1f - Ease(-.045f, .88f, seconds);
+            float lifted = Ease(.12f, .91f, seconds) * (1f - Ease(1.54f, 2.19f, seconds));
+            float crest = Ease(.30f, .86f, seconds) * (1f - Ease(.86f, 1.43f, seconds));
+            float settling = Ease(1.77f, 2.14f, seconds) * (1f - Ease(2.14f, 2.40f, seconds));
+            offset += new Vector3(-.038f*entering - .009f*lifted + .005f*settling,
+                -.455f*entering + .014f*lifted + .012f*crest - .008f*settling, -.022f*entering);
+            angles += new Vector3(6f*entering - 1.8f*lifted + 1.1f*settling,
+                -2.5f*entering - 1.5f*lifted + .55f*settling, -1.8f*lifted - 1.6f*crest + .7f*settling);
         }
         var kick = shotOffset;
         if (previewing)
