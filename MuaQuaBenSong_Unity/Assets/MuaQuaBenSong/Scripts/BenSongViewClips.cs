@@ -57,6 +57,17 @@ public sealed class BenSongViewClips : MonoBehaviour
     Vector3 sliderRest;
     LocalPose accessoryRest, spareRest;
     bool restCaptured;
+    Transform[] thumbBones;
+    Quaternion[] thumbGrip;
+
+    void ReadSupportThumbPose()
+    {
+        // Sample the matching idle clip once. The action is sampled immediately afterwards.
+        hold.SampleAnimation(gameObject, 0f);
+        thumbBones = System.Array.FindAll(leftHand.GetComponentsInChildren<Transform>(true),
+            bone => bone.name.Contains("LeftHandThumb"));
+        thumbGrip = System.Array.ConvertAll(thumbBones, bone => bone.localRotation);
+    }
 
     readonly struct LocalPose
     {
@@ -119,6 +130,8 @@ public sealed class BenSongViewClips : MonoBehaviour
 
     public void Sample(BenSongFirstPersonView.Pose pose, float actionPhase, float idlePhase, float frameSeconds = 0f)
     {
+        if (thumbBones == null && leftHand && leftHoldCm != Vector3.zero && reload && reload.name == "RELOAD2")
+            ReadSupportThumbPose();
         if (pose == BenSongFirstPersonView.Pose.Equip && !equip)
         {
             // The second half of this take animates the two wrists together with the moving model part.
@@ -203,6 +216,11 @@ public sealed class BenSongViewClips : MonoBehaviour
         {
             // The support hand leaves by frame 6 and closes on the wood again at frame 54.
             leaveGrip = Ramp(0f, 6f / 104f, phase) * (1f - Ramp(46f / 104f, 54f / 104f, phase)) * actionWeight;
+            // The original action curls the thumb into the thicker, forward part of the handguard.
+            float gripWeight = actionWeight * (1f - leaveGrip);
+            if (thumbBones != null && gripWeight > 0f)
+                for (int i = 0; i < thumbBones.Length; i++)
+                    thumbBones[i].localRotation = Quaternion.Slerp(thumbBones[i].localRotation, thumbGrip[i], gripWeight);
         }
         // Both wrists are evaluated from the authored pose on each sample.
         rightHand.position += prop.TransformDirection(rightHandCm * .01f);
@@ -250,6 +268,8 @@ public sealed class BenSongViewClips : MonoBehaviour
     public void Release()
     {
         if (graph.IsValid()) graph.Destroy();
+        thumbBones = null;
+        thumbGrip = null;
         if (!restCaptured) return;
         if (prop) prop.localPosition = propRest;
         if (flashAnchor) flashAnchor.localPosition = flashRest;
