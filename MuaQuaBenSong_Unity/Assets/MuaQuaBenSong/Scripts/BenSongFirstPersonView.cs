@@ -321,16 +321,17 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         if (pose == Pose.Equip)
         {
             float seconds = t * EquipClipSeconds;
-            // The lift envelope compensates for rotation in the baked clip.
-            // Both follow the same playback clock so the hands stay registered.
-            const float liftEnvelopeRate = 1.135f;
-            float liftTime = seconds * liftEnvelopeRate;
+            const float baseLiftRate = 1.135f;
+            float liftTime = seconds * (baseLiftRate * 1.30f);
             float entering = 1f - Ease(-.045f, .88f, liftTime);
             float lifted = Ease(.12f, .91f, liftTime) * (1f - Ease(1.54f, 2.19f, seconds));
-            float crest = Ease(.30f, .86f, liftTime) * (1f - Ease(.86f / liftEnvelopeRate, 1.43f, seconds));
+            float crest = Ease(.30f, .86f, liftTime) * (1f - Ease(.86f / baseLiftRate, 1.43f, seconds));
+            // Lift the shared pivot as the baked rig rotates into view. Rejoin its
+            // original path before the fingers arrive, on the original contact clock.
+            float liftArc = Ease(.17f, .54f, seconds) * (1f - Ease(.54f, .80f, seconds));
             float settling = Ease(1.77f, 2.14f, seconds) * (1f - Ease(2.14f, 2.40f, seconds));
             offset += new Vector3(-.038f*entering - .009f*lifted + .005f*settling,
-                -.455f*entering + .014f*lifted + .012f*crest - .008f*settling, -.022f*entering);
+                -.455f*entering + .02258f*liftArc + .014f*lifted + .012f*crest - .008f*settling, -.022f*entering);
             angles += new Vector3(6f*entering - 1.8f*lifted + 1.1f*settling,
                 -2.5f*entering - 1.5f*lifted + .55f*settling, -1.8f*lifted - 1.6f*crest + .7f*settling);
 
