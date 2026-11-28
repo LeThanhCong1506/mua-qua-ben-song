@@ -100,10 +100,11 @@ public static class BenSongWeather
         bounce.secondDenoiserPassSS = false;
         bounce.depthBufferThickness.Override(.10f);
         var indirect = Component<IndirectLightingController>(profile);
-        indirect.indirectDiffuseLightingMultiplier.Override(1.15f);
+        // Diffuse light from the overcast sky fills the underside of the canopy.
+        indirect.indirectDiffuseLightingMultiplier.Override(1.55f);
         var occlusion = Component<ScreenSpaceAmbientOcclusion>(profile);
         occlusion.quality.Override((int)ScalableSettingLevelParameter.Level.Low);
-        occlusion.intensity.Override(.54f);
+        occlusion.intensity.Override(.49f);
         occlusion.radius.Override(.48f);
         occlusion.directLightingStrength.Override(.12f);
         var contact = Component<ContactShadows>(profile);

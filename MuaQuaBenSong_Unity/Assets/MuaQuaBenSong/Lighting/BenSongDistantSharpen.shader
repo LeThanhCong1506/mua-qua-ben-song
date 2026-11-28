@@ -100,7 +100,7 @@ Shader "Hidden/MuaQuaBenSong/DistantSharpen"
                 float greenDominance = (mean.g - max(mean.r, mean.b)) / max(mean.g, 1e-4);
                 float foliage = smoothstep(0.055, 0.20, greenDominance);
                 float luminance = dot(mean, float3(0.2126, 0.7152, 0.0722));
-                float shade = 1.0 - smoothstep(0.010, 0.021, luminance);
+                float shade = 1.0 - smoothstep(0.014, 0.024, luminance);
                 return 1.0 - 0.88 * foliage * shade;
             }
 

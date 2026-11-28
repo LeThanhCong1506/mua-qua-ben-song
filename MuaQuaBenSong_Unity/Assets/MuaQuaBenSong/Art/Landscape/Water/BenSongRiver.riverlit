@@ -1,0 +1,15 @@
+void GetRiverSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs position,
+                                  out SurfaceData surface, out BuiltinData builtinData)
+{
+    GetSurfaceAndBuiltinData(input, V, position, surface, builtinData);
+    float3 toEye = GetCurrentViewPosition() - input.positionRWS;
+    if (toEye.y >= 0.0)
+    {
+        // Scale the transmission already set by the bed depth at this point.
+        // Both the shore and the outer bends use distances in world metres.
+        float nearVisibility = 0.60 * (1.0 - smoothstep(2.0, 8.0, length(toEye)));
+        builtinData.opacity = 1.0 - (1.0 - builtinData.opacity) * nearVisibility;
+    }
+}
+
+#define GetSurfaceAndBuiltinData GetRiverSurfaceAndBuiltinData

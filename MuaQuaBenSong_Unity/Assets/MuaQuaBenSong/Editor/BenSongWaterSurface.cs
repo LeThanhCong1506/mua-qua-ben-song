@@ -39,17 +39,18 @@ public static class BenSongWaterSurface
         return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
     }
 
-    static Material Surface(string name, Texture bed, Texture mask, Texture slopes, WaterUV mapping, float strength, float wavelength, float opacity = 1f)
+    static Material Surface(string name, Texture bed, Texture mask, Texture slopes, WaterUV mapping, float strength, float wavelength, float opacity = 1f, Shader riverShader = null)
     {
         string path = Art + name + ".mat";
         var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        var lit = Shader.Find("HDRP/Lit");
+        if (!lit) throw new InvalidOperationException("HDRP/Lit is required for the riverside.");
         if (!material)
         {
-            var shader = Shader.Find("HDRP/Lit");
-            if (!shader) throw new InvalidOperationException("HDRP/Lit is required for the riverside.");
-            material = new Material(shader) { name = name };
+            material = new Material(lit) { name = name };
             AssetDatabase.CreateAsset(material, path);
         }
+        else if (riverShader) material.shader = lit;
         material.SetTexture("_BaseColorMap", bed);
         material.SetTexture("_MaskMap", mask);
         material.SetTexture("_DetailMap", slopes);
@@ -88,6 +89,16 @@ public static class BenSongWaterSurface
         var metres = puddle ? new Vector2(59,52) : new Vector2(3.4f,3.4f);
         material.SetTextureScale("_DetailMap", metres / wavelength);
         HDMaterial.ValidateMaterial(material);
+        if (riverShader)
+        {
+            // HDRP's API validates built-in shader names. Transfer the validated
+            // switches and queue to the matching river variant afterwards.
+            var keywords = material.shaderKeywords;
+            var queue = material.renderQueue;
+            material.shader = riverShader;
+            material.shaderKeywords = keywords;
+            material.renderQueue = queue;
+        }
         EditorUtility.SetDirty(material);
         AssetDatabase.SaveAssetIfDirty(material);
         return material;
@@ -181,9 +192,11 @@ public static class BenSongWaterSurface
         var outerBed = Import("WaterBedOuter.png", true, false);
         var mask = Import("WaterMask.png", false, false);
         var slopes = Import("RippleStill.png", false, true);
+        var riverShader = AssetDatabase.LoadAssetAtPath<Shader>(Art + "BenSongRiver.riverlit");
+        if (!riverShader) throw new InvalidDataException("The river lighting shader could not be imported.");
         const float riverOpacity = .93f;
-        var river = Surface("NuocSong", bed, mask, slopes, WaterUV.Site, 1.4f, 6.8f, riverOpacity);
-        var outerRiver = Surface("NuocSongXa", outerBed, null, slopes, WaterUV.OuterReach, 1.4f, 6.8f, riverOpacity);
+        var river = Surface("NuocSong", bed, mask, slopes, WaterUV.Site, 1.4f, 6.8f, riverOpacity, riverShader);
+        var outerRiver = Surface("NuocSongXa", outerBed, null, slopes, WaterUV.OuterReach, 1.4f, 6.8f, riverOpacity, riverShader);
         var paddy = Surface("NuocRuong", bed, mask, slopes, WaterUV.Site, .75f, 5.4f);
         var puddle = Surface("VungNuoc", bed, mask, slopes, WaterUV.Puddle, .45f, 4.8f);
         foreach (var renderer in waters)

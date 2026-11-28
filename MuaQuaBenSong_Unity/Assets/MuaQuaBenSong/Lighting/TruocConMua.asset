@@ -359,7 +359,7 @@ MonoBehaviour:
     m_Value: 0
   intensity:
     m_OverrideState: 1
-    m_Value: 0.54
+    m_Value: 0.49
   directLightingStrength:
     m_OverrideState: 1
     m_Value: 0.12
@@ -582,7 +582,7 @@ MonoBehaviour:
   active: 1
   indirectDiffuseLightingMultiplier:
     m_OverrideState: 1
-    m_Value: 1.15
+    m_Value: 1.55
   indirectDiffuseLightingLayers:
     m_OverrideState: 0
     m_Value: 65535
