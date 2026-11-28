@@ -24,8 +24,10 @@ from first_person_exterior import SOURCE_ID, attach_optimized_parts, merge_group
 from first_person_hand_shape import assembled_stream, reshape_hands
 from first_person_left_skin import refine_left_skin
 from first_person_nails import prepare_nail_finish
+from first_person_palm_detail import accent_left_palm_folds
 from first_person_skin import hand_surface_samples, stock_skin_atlas
 from first_person_thumb_web import match_index_normals, match_thumb_web, thumb_web_samples, wrist_cut_samples
+from first_person_thumb_surface import ThumbSurface
 import first_person_wrist_detail
 from roll_first_person_sleeves import forearm_wrist_rings, roll_sleeves
 
@@ -270,6 +272,10 @@ def main():
         return (thumb_web_samples(rig, hands, size, fitted_basis=basis),
                 *wrist_cut_samples(rig, hands, size, basis))
 
+    @lru_cache(maxsize=1)
+    def thumb_surface_for(size):
+        return ThumbSurface(rig, samples_for(size), size)
+
     def skin_atlas(bitmap, semantic):
         samples = samples_for(bitmap.size)
         native = bitmap
@@ -291,6 +297,8 @@ def main():
                     atlas = match_index_normals(atlas, cut, frames, index_start)
                 else:
                     atlas = match_thumb_web(atlas, cut, semantic)
+            atlas = accent_left_palm_folds(atlas, semantic, samples["left"])
+            atlas = thumb_surface_for(atlas.size)(atlas, semantic)
         return atlas
 
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)

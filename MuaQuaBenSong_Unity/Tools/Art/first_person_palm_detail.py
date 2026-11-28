@@ -2,7 +2,9 @@
 
 import numpy as np
 from PIL import Image
+from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import distance_transform_edt, gaussian_filter
+from scipy.spatial import cKDTree
 
 from first_person_wrist_detail import (
     CREASE_COLOR, CREASE_ROUGHNESS, LENGTH_MM, _smoothstep, wrist_folds,
@@ -25,6 +27,83 @@ def _palm_folds(distance, thumbward):
     interruptions = .56 + .44*_smoothstep(.50 + .48*np.sin(.68*thumbward + 1.6))
     transverse = .63*arc*interruptions*np.exp(-.5*((distance - traverse)/width)**2)
     return np.maximum(thenar, transverse)
+
+
+# Landmarks on the fitted left hand's actual thenar, proximal transverse and
+# distal transverse folds, traced in the open-hand pose. Coordinates are mm
+# from the wrist and towards the thumb; the last column tapers the relief.
+_LEFT_FLEXION_PATHS = (
+    ((33, -3.4, 0), (44, -2.4, .34), (57, 1.7, .59), (68, 5.3, .86),
+     (78.3, 10, .69), (90.6, 17, .98), (99, 23.9, 1), (102, 28.6, .75),
+     (103.3, 32.7, .67), (101.2, 36.2, .53), (95.2, 42.3, .23), (93, 43.7, 0)),
+    ((58.3, -22.5, 0), (63.4, -18.8, .28), (73, -10.6, .47), (79.7, -6.2, .65),
+     (87.5, 1.3, .90), (93.2, 8.8, .79), (95.2, 12.9, .97), (100.9, 21.8, .64),
+     (103.5, 25.7, .25), (105.9, 30.1, 0)),
+    ((82.4, -27.8, 0), (87.2, -24.2, .23), (92.6, -17, .57), (96.2, -12.5, .65),
+     (100.4, -2.3, .86), (103, 3.1, .94), (109.6, 12.3, .65), (113.2, 16.4, .53),
+     (118.5, 23.3, .31), (121, 26, 0)),
+)
+
+
+def _fitted_fold_relief(points, landmarks):
+    """Recess a soft fold with a narrow core wherever the donor skin bends."""
+    nodes = np.asarray(landmarks, dtype=float)
+    length = np.r_[0., np.cumsum(np.linalg.norm(np.diff(nodes[:, :2], axis=0), axis=1))]
+    spline = PchipInterpolator(length, nodes)
+    steps = np.linspace(0., length[-1], int(np.ceil(length[-1] / .22)) + 1)
+    curve = spline(steps)
+    _, nearest = cKDTree(curve[:, :2]).query(points)
+    tangent = spline.derivative()(steps)[:, :2]
+    tangent /= np.maximum(1e-8, np.linalg.norm(tangent, axis=1, keepdims=True))
+    across = np.column_stack((-tangent[:, 1], tangent[:, 0]))[nearest]
+    offset = np.sum((points - curve[nearest, :2]) * across, axis=1)
+    strength = curve[nearest, 2]
+    width = .51 + .41 * strength
+    # The broad shoulder carries through texture filtering, while the
+    # narrower trough gives the fold a readable response to sidelight.
+    core = .71 * np.exp(-.5 * (offset / width)**2)
+    shoulder = .29 * np.exp(-.5 * (offset / (2.25 * width))**2)
+    shade = strength * (core + shoulder)
+    slope = strength * offset * (core / width**2 + shoulder / (2.25 * width)**2)
+    return shade, slope[:, None] * across
+
+
+def accent_left_palm_folds(bitmap, semantic, left):
+    """Finish the three donor palm creases inside the existing skin maps."""
+    if semantic not in ("Color", "Surface", "Normal"):
+        raise ValueError(f"Unknown hand texture semantic {semantic!r}")
+    is_palm = ((left.dorsal < -.50) & (left.distance > .025) & (left.distance < .128)
+               & (left.thumbward > -.034) & (left.thumbward < .050))
+    keys = left.rows[is_palm], left.columns[is_palm]
+    points = 1000 * np.column_stack((left.distance[is_palm], left.thumbward[is_palm]))
+    weight = _smoothstep((-left.dorsal[is_palm] - .50) / .33)
+    height = np.zeros(len(points))
+    gradient = np.zeros_like(points)
+    for path in _LEFT_FLEXION_PATHS:
+        fold, slope = _fitted_fold_relief(points, path)
+        # Where two paths meet, share a single recess rather than adding two.
+        gradient = gradient * (1 - fold[:, None]) + slope * (1 - height[:, None])
+        height += (1 - height) * fold
+    height *= weight
+    gradient *= weight[:, None]
+
+    pixels = np.array(bitmap)
+    base = pixels[keys].astype(float)
+    if semantic == "Color":
+        result = base - height[:, None] * np.array([19., 17., 15.])
+    elif semantic == "Surface":
+        result = base.copy()
+        result[:, 1] += 12. * height
+    else:
+        # Convert millimetres of recessed skin into the authored tangent frame.
+        slopes = .33 * np.einsum("ij,ijk->ik", gradient, left.chart_gradients[is_palm, 1:])
+        normal = base / 127.5 - 1
+        normal[:, :2] -= slopes * normal[:, 2:]
+        normal /= np.maximum(1e-8, np.linalg.norm(normal, axis=1, keepdims=True))
+        result = np.where(np.max(abs(slopes), axis=1, keepdims=True) > .001,
+                          127.5 * (1 + normal), base)
+    pixels[keys] = np.clip(np.rint(result), 0, 255).astype(np.uint8)
+    return Image.fromarray(pixels)
 
 
 def _authored_palm_contrast(original, occupied):
