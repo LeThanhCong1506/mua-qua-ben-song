@@ -8,7 +8,7 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
 
     public const float ReloadSeconds = 1.22f;
     public const float FireSeconds = .31f;
-    public const float EquipSeconds = 1.40f;
+    public const float EquipSeconds = 1.45f;
     const float Cycle = Mathf.PI * 2f;
     const float AimDriftScale = 1.30f;
 
@@ -318,11 +318,15 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         }
         if (pose == Pose.Equip)
         {
-            // Bring the entire rig up from below the frame, hold its silhouette, then settle.
-            float entering = 1f - Ease(.015f, .28f, t);
-            float raised = Ease(.05f, .28f, t) * (1f - Ease(.67f, .88f, t));
-            offset += new Vector3(-.05f * entering - .012f * raised, -.76f * entering + .04f * raised, -.025f * entering);
-            angles += new Vector3(9f * entering - 3.2f * raised, -2.2f * raised, -2f * raised);
+            float seconds = t * EquipSeconds;
+            float entering = 1f - Ease(.025f, .445f, seconds);
+            float lifted = Ease(.075f, .45f, seconds) * (1f - Ease(.96f, 1.23f, seconds));
+            float crest = Ease(.23f, .435f, seconds) * (1f - Ease(.435f, .76f, seconds));
+            float settling = Ease(1.035f, 1.19f, seconds) * (1f - Ease(1.19f, 1.43f, seconds));
+            offset += new Vector3(-.065f*entering - .012f*lifted + .009f*settling,
+                -.73f*entering + .04f*lifted + .008f*crest - .018f*settling, -.042f*entering);
+            angles += new Vector3(11f*entering - 3.1f*lifted + 1.9f*settling,
+                -4f*entering - 2f*lifted + 1.1f*settling, -3f*lifted - 1.5f*crest + 1.2f*settling);
         }
         var kick = shotOffset;
         if (previewing)

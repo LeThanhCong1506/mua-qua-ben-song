@@ -328,6 +328,7 @@ MonoBehaviour:
   hold: {fileID: -4335758668945897328, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
   reload: {fileID: -3561324164961230220, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
   fire: {fileID: -3244024128697005172, guid: fd6878487dac0c94c9372ea22080a5d8, type: 3}
+  equip: {fileID: 7400000, guid: 30365ab61d2d351489471217394e1336, type: 2}
   flashAnchor: {fileID: 2076780906273174367}
   rightHand: {fileID: 2643485786188782727}
   leftHand: {fileID: 8088162902916810216}

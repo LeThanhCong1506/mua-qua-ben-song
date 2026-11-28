@@ -9,6 +9,7 @@ public sealed class BenSongViewClips : MonoBehaviour
     [SerializeField] AnimationClip hold;
     [SerializeField] AnimationClip reload;
     [SerializeField] AnimationClip fire;
+    [SerializeField] AnimationClip equip;
     [SerializeField] Transform flashAnchor;
 
     [Header("Căn tay theo model")]
@@ -34,7 +35,7 @@ public sealed class BenSongViewClips : MonoBehaviour
 
     PlayableGraph graph;
     AnimationMixerPlayable mixer;
-    readonly AnimationClipPlayable[] tracks = new AnimationClipPlayable[3];
+    readonly AnimationClipPlayable[] tracks = new AnimationClipPlayable[4];
     // This time map lines up the wrist and the animated accessory with the two accents of the equip sound.
     static readonly AnimationCurve EquipClipPhase = new AnimationCurve(
         new Keyframe(0f, .515f, .30f, .30f), new Keyframe(.34f, .62f, .25f, .25f),
@@ -73,6 +74,7 @@ public sealed class BenSongViewClips : MonoBehaviour
         Transform anchor)
     {
         Release();
+        if (reload != reloadClip) equip = null;
         hold = holdClip;
         reload = reloadClip;
         fire = fireClip;
@@ -81,6 +83,7 @@ public sealed class BenSongViewClips : MonoBehaviour
 
     AnimationClip Clip(BenSongFirstPersonView.Pose pose)
     {
+        if (pose == BenSongFirstPersonView.Pose.Equip && equip) return equip;
         if (pose == BenSongFirstPersonView.Pose.Reload) return reload;
         return pose == BenSongFirstPersonView.Pose.Fire ? fire : hold;
     }
@@ -105,7 +108,7 @@ public sealed class BenSongViewClips : MonoBehaviour
 
     public void Sample(BenSongFirstPersonView.Pose pose, float actionPhase, float idlePhase, float frameSeconds = 0f)
     {
-        if (pose == BenSongFirstPersonView.Pose.Equip)
+        if (pose == BenSongFirstPersonView.Pose.Equip && !equip)
         {
             // The second half of this take animates the two wrists together with the moving model part.
             // The magazine exchange is already over when this entrance begins.
@@ -129,9 +132,10 @@ public sealed class BenSongViewClips : MonoBehaviour
         tracks[0].SetTime(idleTime);
         if (active != 0) tracks[active].SetTime(actionTime);
 
-        // The source clips end on a nearby idle pose. Fade that handoff over two frames.
+        // Match the moving idle pose while the entrance finishes its small settling arc.
+        float blendSeconds = pose == BenSongFirstPersonView.Pose.Equip ? .19f : .065f;
         float actionWeight = active == 0 ? 0f : Mathf.SmoothStep(0f, 1f,
-            (Clip(pose).length - actionTime) / .065f);
+            (Clip(pose).length - actionTime) / blendSeconds);
         float sliderWeight = 0f;
         if (pose == BenSongFirstPersonView.Pose.Fire)
         {
@@ -145,6 +149,7 @@ public sealed class BenSongViewClips : MonoBehaviour
         mixer.SetInputWeight(0, 1f - actionWeight);
         mixer.SetInputWeight(1, active == 1 ? actionWeight : 0f);
         mixer.SetInputWeight(2, active == 2 ? actionWeight : 0f);
+        mixer.SetInputWeight(3, active == 3 ? actionWeight : 0f);
         graph.Evaluate(0f);
         AlignHands(pose, actionPhase, actionWeight, sliderWeight);
     }

@@ -11,7 +11,7 @@ public sealed partial class BenSongFirstPersonView
     [SerializeField] AudioClip releaseSound, seatSound, returnSound;
     [SerializeField] AudioClip magazineSeatFoley;
     [SerializeField] AudioClip equipSound;
-    const float EquipSoundStart = .47f;
+    const float EquipSoundStart = .445f;
     [SerializeField, Range(0f, 1f)] float effectsVolume = .68f;
 
     public int Magazine { get; private set; } = MagazineSize;
@@ -183,7 +183,14 @@ public sealed partial class BenSongFirstPersonView
         Cue(.13f, releaseSound);
         if (UsesClips && magazineSeatFoley) Cue(.28f, magazineSeatFoley);
         else Cue(.61f, seatSound);
-        Cue(.69f, returnSound);
+        if (equipSound)
+        {
+            // The second accent is 480 ms into this recording. Match it to the end of the visible movement.
+            float returnPhase = UsesClips ? .73f : .85f;
+            float startPhase = Mathf.Max(.001f, returnPhase - .48f / Duration(Pose.Reload));
+            Cue(startPhase, equipSound);
+        }
+        else Cue(.69f, returnSound);
     }
 
     void FinishReload()
