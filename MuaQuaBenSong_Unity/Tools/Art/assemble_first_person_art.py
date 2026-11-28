@@ -25,7 +25,7 @@ from first_person_hand_shape import assembled_stream, reshape_hands
 from first_person_left_skin import refine_left_skin
 from first_person_nails import prepare_nail_finish
 from first_person_skin import hand_surface_samples, stock_skin_atlas
-from first_person_thumb_web import match_index_normals, match_thumb_web, thumb_web_samples
+from first_person_thumb_web import match_index_normals, match_thumb_web, thumb_web_samples, wrist_cut_samples
 import first_person_wrist_detail
 from roll_first_person_sleeves import forearm_wrist_rings, roll_sleeves
 
@@ -263,10 +263,12 @@ def main():
         return prepare_nail_finish(rig, size)
 
     @lru_cache(maxsize=1)
-    def thumb_web_for(size):
+    def left_skin_cuts_for(size):
         attrs = out.d["meshes"][0]["primitives"][0]["attributes"]
         basis = tuple(assembled_stream(out, attrs[key]) for key in ("NORMAL", "TANGENT"))
-        return thumb_web_samples(rig, samples_for(size), size, fitted_basis=basis)
+        hands = samples_for(size)
+        return (thumb_web_samples(rig, hands, size, fitted_basis=basis),
+                *wrist_cut_samples(rig, hands, size, basis))
 
     def skin_atlas(bitmap, semantic):
         samples = samples_for(bitmap.size)
@@ -284,11 +286,11 @@ def main():
             atlas = nails_for(atlas.size)(atlas, semantic)
         if left_atlas is not None:
             atlas = refine_left_skin(atlas, native, samples, semantic)
-            cut, frames, index_start = thumb_web_for(atlas.size)
-            if semantic == "Normal":
-                atlas = match_index_normals(atlas, cut, frames, index_start)
-            else:
-                atlas = match_thumb_web(atlas, cut, semantic)
+            for cut, frames, index_start in left_skin_cuts_for(atlas.size):
+                if semantic == "Normal":
+                    atlas = match_index_normals(atlas, cut, frames, index_start)
+                else:
+                    atlas = match_thumb_web(atlas, cut, semantic)
         return atlas
 
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)

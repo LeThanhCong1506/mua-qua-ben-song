@@ -1,4 +1,4 @@
-"""Match the UV cut from the left thumb web around the full index finger."""
+"""Blend the left hand's skin across UV cuts from the index to the wrist."""
 
 import numpy as np
 from PIL import Image
@@ -6,6 +6,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter1d
 from scipy.spatial import cKDTree
 
 from first_person_nails import _plate_mask, _stock_map
+from first_person_palm_routes import THUMB_PAD_CUT, WRIST_CHART_CONNECTOR, WRIST_CHART_RING
 from roll_first_person_sleeves import frame_data, streams, unit
 from tripo_left_hand_texture import _rasterize, _sample, _smoothstep
 
@@ -32,11 +33,20 @@ def _border_frames(sides, t, normals, tangents):
 
 
 def thumb_web_samples(rig, hands, size, *, fitted_basis=None):
+    return _cut_samples(rig, hands, size, THUMB_WEB_CUT + INDEX_WRAP_CUT[1:], fitted_basis, finger=True)
+
+
+def wrist_cut_samples(rig, hands, size, fitted_basis):
+    """Pair the wrist chart, its short connector and the root of the thumb."""
+    cuts = (WRIST_CHART_RING + (WRIST_CHART_RING[0],), THUMB_PAD_CUT, WRIST_CHART_CONNECTOR)
+    return [_cut_samples(rig, hands, size, cut, fitted_basis, finger=False) for cut in cuts]
+
+
+def _cut_samples(rig, hands, size, cut, fitted_basis, *, finger):
     data, faces = streams(rig, 0)
     pos, uv = data["POSITION"], data["TEXCOORD_0"]
     faces = faces[(pos[faces, 0] < 0).all(axis=1)]
     _, welded = np.unique(pos.round(6), axis=0, return_inverse=True)
-    cut = THUMB_WEB_CUT + INDEX_WRAP_CUT[1:]
     route = welded[list(cut)]
     keys = {tuple(sorted(edge)): [] for edge in zip(route[:-1], route[1:])}
     for face in faces:
@@ -51,7 +61,7 @@ def thumb_web_samples(rig, hands, size, *, fitted_basis=None):
     for index, (start, stop) in enumerate(zip(route[:-1], route[1:])):
         sides = keys[tuple(sorted((start, stop)))]
         if len(sides) != 2:
-            raise ValueError("The left thumb web must have two matching border faces")
+            raise ValueError("The hand cut must have two matching border faces")
         sides = np.array([(a, b, c) if welded[a] == start else (b, a, c)
                           for a, b, c in sides])
         corners = uv[sides] * size
@@ -62,7 +72,7 @@ def thumb_web_samples(rig, hands, size, *, fitted_basis=None):
         direction = corners[:, 1] - corners[:, 0]
         length = np.linalg.norm(direction, axis=1)
         if np.any(length < 1.e-4):
-            raise ValueError("Degenerate UV on the left thumb web")
+            raise ValueError("Degenerate UV on the left hand cut")
         perpendicular = direction[:, ::-1] * [-1., 1.] / length[:, None]
         perpendicular *= np.sign(np.sum(perpendicular*(corners[:, 2] - corners[:, 0]), axis=1))[:, None]
         steps = int(np.ceil(2.*length.max()))
@@ -73,7 +83,11 @@ def thumb_web_samples(rig, hands, size, *, fitted_basis=None):
         inward.append(np.repeat(perpendicular[:, None], steps, axis=1))
         a, b = pos[list(cut[index:index+2])]
         points.append(a + t[:, None]*(b-a))
-        fade = _smoothstep(t) if index == 0 else _smoothstep(1.-t) if index == len(route)-2 else np.ones(steps)
+        fade = np.ones(steps)
+        if finger and index == 0:
+            fade = _smoothstep(t)
+        elif index == len(route)-2 and cut[0] != cut[-1]:
+            fade = _smoothstep(1.-t)
         fades.append(fade)
 
     border = np.concatenate(borders, axis=1)
@@ -90,34 +104,17 @@ def thumb_web_samples(rig, hands, size, *, fitted_basis=None):
     # to pass nearby in the atlas or an opposing finger is close in 3D.
     radius = np.linalg.norm(physical-anchors[station], axis=1)
     scale = size[0]/2048.
-    valid = (_smoothstep(1. - radius/.0065) * _smoothstep(1. - distance/(25.*scale))
-             * taper[station] * (left.distance > .025))
-    # Restrict the extension to the index even where the middle finger
-    # approaches the opposite side of its web.
-    joints, _ = frame_data(rig)
-    index_joints = [i for i,j in enumerate(joints) if "LeftHandIndex" in rig.doc["nodes"][j]["name"]]
-    index_weights = (np.isin(data["JOINTS_0"], index_joints)*data["WEIGHTS_0"]).sum(axis=1)
-    index_influence = np.einsum("ij,ij->i", bary, index_weights[vertices])
-    index_start = sum(len(fade) for fade in fades[:len(THUMB_WEB_CUT)-1])
-    extension = station >= index_start
-    valid *= np.where(extension, _smoothstep((index_influence-.4)/.45), left.distal_influence < .40)
-    # Preserve the authored glossy nail plate and its rim. The fingertip pad
-    # has the same bone influence as the nail, but needs continuous skin.
-    stock_roughness = _stock_map(rig, "Surface", size)[row,col,1]
-    nail = _plate_mask(row, col, stock_roughness, left.distal_influence*(index_influence > .75), size)
-    plate_mask = np.zeros(size[::-1], dtype=bool)
-    plate_mask[row[nail],col[nail]] = True
-    nail_distance = distance_transform_edt(~plate_mask)[row,col]/scale
-    valid *= _smoothstep((nail_distance-2.)/4.)
-    # The projected Tripo nail is wider than the rig's original plate. Its
-    # pale rim lies in index skin, several texels outside the actual plate.
-    # Keep the authored nail untouched and register the surrounding fold to
-    # the matching skin in the original UVs.
-    fold = (nail_distance > 0.) & (nail_distance < 28.) & (index_influence > .95) & (left.distal_influence > .40)
-    fold_uv = row[fold], col[fold]
-    fold_guide = _stock_map(rig, "Color", size)[fold_uv].astype(float)
-    nail_fold = (fold_uv, nail_distance[fold], fold_guide)
+    valid = _smoothstep(1. - radius/.0065) * _smoothstep(1. - distance/(25.*scale)) * taper[station]
+    if finger:
+        valid *= left.distance > .025
+        index_start, nail_fold = _index_protection(rig, data, hands, size, row, col, bary, vertices, station, fades, valid)
+    else:
+        # Retain the matched join across the physical wrist and separate arm
+        # strip. The inner wrist chart is 9–17 mm farther along the hand.
+        valid *= _smoothstep((left.distance-.003)/.004)
+        index_start, nail_fold = None, None
     active = valid > 0.
+
     guard = max(2, round(8*scale))
     x0 = max(0, col[active].min()-guard)
     x1 = min(size[0], col[active].max()+guard+1)
@@ -143,18 +140,48 @@ def thumb_web_samples(rig, hands, size, *, fitted_basis=None):
     edge_lock = valid[active]*_smoothstep(1. - distance[active]/(3.*scale))
     samples = (border, direction, (row[active], col[active]), side[active],
                station[active], valid[active], edge_lock, roi, padding, neighbors, strength[neighbors], nail_fold)
-    if fitted_basis is not None:
+    if frames:
         return samples, np.concatenate(frames, axis=1), index_start
     return samples
 
 
+def _index_protection(rig, data, hands, size, row, col, bary, vertices, station, fades, valid):
+    """Protect the authored nail and stop the radial cut at the middle-finger web."""
+    left = hands["left"]
+    scale = size[0]/2048.
+    joints, _ = frame_data(rig)
+    index_joints = [i for i,j in enumerate(joints) if "LeftHandIndex" in rig.doc["nodes"][j]["name"]]
+    index_weights = (np.isin(data["JOINTS_0"], index_joints)*data["WEIGHTS_0"]).sum(axis=1)
+    index_influence = np.einsum("ij,ij->i", bary, index_weights[vertices])
+    index_start = sum(len(fade) for fade in fades[:len(THUMB_WEB_CUT)-1])
+    extension = station >= index_start
+    valid *= np.where(extension, _smoothstep((index_influence-.4)/.45), left.distal_influence < .40)
+    # Preserve the authored glossy nail plate and its rim. The fingertip pad
+    # has the same bone influence as the nail, but needs continuous skin.
+    stock_roughness = _stock_map(rig, "Surface", size)[row,col,1]
+    nail = _plate_mask(row, col, stock_roughness, left.distal_influence*(index_influence > .75), size)
+    plate_mask = np.zeros(size[::-1], dtype=bool)
+    plate_mask[row[nail],col[nail]] = True
+    nail_distance = distance_transform_edt(~plate_mask)[row,col]/scale
+    valid *= _smoothstep((nail_distance-2.)/4.)
+    # The projected Tripo nail is wider than the rig's original plate. Its
+    # pale rim lies in index skin, several texels outside the actual plate.
+    # Keep the authored nail untouched and register the surrounding fold to
+    # the matching skin in the original UVs.
+    fold = (nail_distance > 0.) & (nail_distance < 28.) & (index_influence > .95) & (left.distal_influence > .40)
+    fold_uv = row[fold], col[fold]
+    fold_guide = _stock_map(rig, "Color", size)[fold_uv].astype(float)
+    nail_fold = (fold_uv, nail_distance[fold], fold_guide)
+    return index_start, nail_fold
+
+
 def match_thumb_web(atlas, samples, semantic):
-    """Keep skin detail and feather the two sides towards the same edge tone."""
+    """Feather a paired skin border to the same edge color or roughness."""
     border, inward, interior, side, station, strength, edge_lock, roi, pad, nearest, pad_strength, nail_fold = samples
     image = np.array(atlas)
     # The packed surface contains occlusion and metallic data in R and B.
     channels = image if semantic == "Color" else image[:, :, 1:2]
-    if semantic == "Color":
+    if semantic == "Color" and nail_fold is not None:
         fold, distance, guide = nail_fold
         current = channels[fold].astype(float)
         ring = distance >= 20.
@@ -183,7 +210,7 @@ def match_thumb_web(atlas, samples, semantic):
 
 
 def match_index_normals(atlas, samples, frames, index_start):
-    """Match fine surface slopes across the index UV cut without flattening the finger."""
+    """Match fine surface slopes across the skin cut in the fitted mesh frame."""
     border, inward, texels, side, station, weights, _, roi, pad, nearest, _, _ = samples
     image = np.array(atlas)
     scale = atlas.width/2048.
@@ -199,7 +226,9 @@ def match_index_normals(atlas, samples, frames, index_start):
     row, col = texels
     centers = np.column_stack((col+.5, row+.5))
     distance = np.linalg.norm(centers - border[side, station], axis=-1)
-    weight = weights*_smoothstep(1. - distance/(4.*scale))*_smoothstep((station-index_start)/(10.*scale))
+    weight = weights*_smoothstep(1. - distance/(4.*scale))
+    if index_start is not None:
+        weight *= _smoothstep((station-index_start)/(10.*scale))
     valid = weight > 0.
     current = unit(image[texels]/127.5 - 1.)
     moved = unit(current + weight[:, None]*(local[side, station] - current))
