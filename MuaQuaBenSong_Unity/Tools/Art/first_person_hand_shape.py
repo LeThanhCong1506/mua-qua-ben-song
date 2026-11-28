@@ -3,7 +3,7 @@
 import numpy as np
 from scipy.interpolate import CubicSpline
 
-from first_person_thumb_web import THUMB_WEB_CUT
+from first_person_thumb_web import INDEX_WRAP_CUT, THUMB_WEB_CUT
 from roll_first_person_sleeves import frame_data, ring_data, unit
 from tripo_left_hand_fit import bending_samples, face_normals, smooth_surface
 
@@ -112,12 +112,12 @@ def _stable_size(rig, skin, ids, positions, faces, offset):
 
 
 def _smooth_left_palm_edge(source, positions, faces, normals, tangents):
-    """Restore the original smooth edge from the thumb web to the index finger."""
+    """Restore smooth shading along the thumb web and both sides of the index."""
     # Atlas islands have separate vertex records. Deforming the hand can give
     # the two records different shading although they still occupy one point.
-    # Include three adjoining vertices at either end, where the fitted normals
-    # gradually converge again on the surfaces of the thumb and index finger.
-    edge = [946, 1671, 969, *THUMB_WEB_CUT, 257, 270, 1422]
+    # Follow the original cut from the thumb around the index fingertip and
+    # back to the index/middle web. The next point belongs to the middle finger.
+    edge = [946, 1671, 969, *THUMB_WEB_CUT[:-1], *INDEX_WRAP_CUT]
     # Use the source's own smoothing groups and skin binding to distinguish
     # a UV split from an intentionally sharp edge or independently moving skin.
     identity = np.column_stack((source["POSITION"].round(6), source["NORMAL"].round(5),
@@ -131,6 +131,8 @@ def _smooth_left_palm_edge(source, positions, faces, normals, tangents):
     for group in np.unique(inverse[edge]):
         indices = np.flatnonzero(inverse == group)
         if np.ptp(source["TEXCOORD_0"][indices], axis=0).max() < 1.e-5:
+            continue
+        if np.all(normals[indices] == normals[indices[0]]):
             continue
         shared = unit(np.sum(normals[indices] * weights[indices, None], axis=0))
         normals[indices] = shared

@@ -21,11 +21,11 @@ from PIL import Image, ImageDraw, ImageFilter
 from first_person_cloth import detail_cloth
 from first_person_dorsal_detail import dorsal_skin_detail
 from first_person_exterior import SOURCE_ID, attach_optimized_parts, merge_group, optimized_parts
-from first_person_hand_shape import reshape_hands
+from first_person_hand_shape import assembled_stream, reshape_hands
 from first_person_left_skin import refine_left_skin
 from first_person_nails import prepare_nail_finish
 from first_person_skin import hand_surface_samples, stock_skin_atlas
-from first_person_thumb_web import match_thumb_web, thumb_web_samples
+from first_person_thumb_web import match_index_normals, match_thumb_web, thumb_web_samples
 import first_person_wrist_detail
 from roll_first_person_sleeves import forearm_wrist_rings, roll_sleeves
 
@@ -264,7 +264,9 @@ def main():
 
     @lru_cache(maxsize=1)
     def thumb_web_for(size):
-        return thumb_web_samples(rig, samples_for(size), size)
+        attrs = out.d["meshes"][0]["primitives"][0]["attributes"]
+        basis = tuple(assembled_stream(out, attrs[key]) for key in ("NORMAL", "TANGENT"))
+        return thumb_web_samples(rig, samples_for(size), size, fitted_basis=basis)
 
     def skin_atlas(bitmap, semantic):
         samples = samples_for(bitmap.size)
@@ -282,8 +284,11 @@ def main():
             atlas = nails_for(atlas.size)(atlas, semantic)
         if left_atlas is not None:
             atlas = refine_left_skin(atlas, native, samples, semantic)
-            if semantic in ("Color", "Surface"):
-                atlas = match_thumb_web(atlas, thumb_web_for(atlas.size), semantic)
+            cut, frames, index_start = thumb_web_for(atlas.size)
+            if semantic == "Normal":
+                atlas = match_index_normals(atlas, cut, frames, index_start)
+            else:
+                atlas = match_thumb_web(atlas, cut, semantic)
         return atlas
 
     copy_material(out, rig, 0, "BurnerSkin", detail=skin_atlas)
