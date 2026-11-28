@@ -412,14 +412,11 @@ public sealed partial class BenSongFirstPersonView : MonoBehaviour
         lift = Mathf.Lerp(lift, Mathf.Cos(2f*step), footfall);
         side = Mathf.Lerp(side, Mathf.Sin(step), footfall);
 
-        // Brief finger and wrist motion, on the same continuous 32-second clock as the slow sway.
-        float pulse = Mathf.Max(0f, Mathf.Sin(19f*p + .85f*Mathf.Sin(5f*p)));
-        // Scale the slow arc and the faster pulses independently. The smoothed stance
-        // amplitude also eases the extra tremor in as the player stands up or walks.
+        // Keep the fine motion running even at the ends of the slow arc.
         float upright = Mathf.InverseLerp(.05854464f, .3240864f, aimDriftDegrees);
-        float tremor = .065f * Mathf.Lerp(1.30f, 1.42f, upright) * pulse * pulse;
-        float sideTremor = tremor * (1f - Mathf.Abs(side)) * Mathf.Sin(103f*p + .6f*Mathf.Sin(9f*p));
-        float liftTremor = tremor * (1f - Mathf.Abs(lift)) * Mathf.Sin(87f*p + 1.1f);
+        float tremor = .026f * Mathf.Lerp(1.30f, 1.42f, upright);
+        float sideTremor = tremor * (1f - .5f*Mathf.Abs(side)) * Mathf.Sin(103f*p + .6f*Mathf.Sin(9f*p));
+        float liftTremor = tremor * (1f - .5f*Mathf.Abs(lift)) * Mathf.Sin(87f*p + 1.1f + .4f*Mathf.Sin(7f*p));
         float strength = Mathf.Lerp(.85f, 1f, aim) * aimDriftDegrees * AimDriftScale;
         var angles = new Vector3(-1.08f*lift - liftTremor, 1.08f*side + sideTremor, 0f) * strength;
         // Rotate the model around the eye so the two sight marks continue to read as one.
