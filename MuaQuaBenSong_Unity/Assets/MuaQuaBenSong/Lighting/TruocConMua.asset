@@ -161,22 +161,6 @@ MonoBehaviour:
   directionalLightsOnly:
     m_OverrideState: 0
     m_Value: 0
---- !u!114 &-6024986992949223308
-MonoBehaviour:
-  m_ObjectHideFlags: 3
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 53bde3935b254779a8c7438817c70bb1, type: 3}
-  m_Name: BenSongDistantSharpen
-  m_EditorClassIdentifier:
-  active: 1
-  strength:
-    m_OverrideState: 1
-    m_Value: 0.75
 --- !u!114 &-5955802459127617314
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -359,7 +343,7 @@ MonoBehaviour:
     m_Value: 0
   intensity:
     m_OverrideState: 1
-    m_Value: 0.49
+    m_Value: 0.54
   directLightingStrength:
     m_OverrideState: 1
     m_Value: 0.12
@@ -538,7 +522,6 @@ MonoBehaviour:
   - {fileID: 1921241320409377394}
   - {fileID: -4460811265068011728}
   - {fileID: 975891105464127363}
-  - {fileID: -6024986992949223308}
 --- !u!114 &713438132528020032
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -582,7 +565,7 @@ MonoBehaviour:
   active: 1
   indirectDiffuseLightingMultiplier:
     m_OverrideState: 1
-    m_Value: 1.55
+    m_Value: 1.15
   indirectDiffuseLightingLayers:
     m_OverrideState: 0
     m_Value: 65535

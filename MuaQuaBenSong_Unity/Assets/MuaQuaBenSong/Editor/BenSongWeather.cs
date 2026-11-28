@@ -100,11 +100,10 @@ public static class BenSongWeather
         bounce.secondDenoiserPassSS = false;
         bounce.depthBufferThickness.Override(.10f);
         var indirect = Component<IndirectLightingController>(profile);
-        // Diffuse light from the overcast sky fills the underside of the canopy.
-        indirect.indirectDiffuseLightingMultiplier.Override(1.55f);
+        indirect.indirectDiffuseLightingMultiplier.Override(1.15f);
         var occlusion = Component<ScreenSpaceAmbientOcclusion>(profile);
         occlusion.quality.Override((int)ScalableSettingLevelParameter.Level.Low);
-        occlusion.intensity.Override(.49f);
+        occlusion.intensity.Override(.54f);
         occlusion.radius.Override(.48f);
         occlusion.directLightingStrength.Override(.12f);
         var contact = Component<ContactShadows>(profile);
@@ -131,9 +130,7 @@ public static class BenSongWeather
         serializedReflection.ApplyModifiedPropertiesWithoutUndo();
         var blur = Component<MotionBlur>(profile);
         blur.intensity.Override(0f);
-        var distantSharpen = Component<BenSongDistantSharpen>(profile);
-        distantSharpen.strength.Override(.75f);
-        foreach (var component in new VolumeComponent[]{environment,sky,fog,exposure,grade,shadows,bounce,indirect,occlusion,contact,reflection,blur,distantSharpen})
+        foreach (var component in new VolumeComponent[]{environment,sky,fog,exposure,grade,shadows,bounce,indirect,occlusion,contact,reflection,blur})
             EditorUtility.SetDirty(component);
         EditorUtility.SetDirty(profile);
         AssetDatabase.SaveAssetIfDirty(profile);
