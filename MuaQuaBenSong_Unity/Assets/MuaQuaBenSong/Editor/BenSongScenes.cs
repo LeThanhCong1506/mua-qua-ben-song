@@ -153,14 +153,26 @@ public static class BenSongScenes
         data.SetShadowResolutionOverride(false);
     }
 
-    static void ConfigureCamera(HDAdditionalCameraData camera)
+    static void ConfigureCamera(HDAdditionalCameraData camera, bool firstPerson)
     {
         camera.allowDynamicResolution = false;
         camera.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
         camera.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
-        camera.taaSharpenMode = HDAdditionalCameraData.TAASharpenMode.ContrastAdaptiveSharpening;
-        camera.taaSharpenStrength = .45f;
         camera.taaAntiHistoryRinging = true;
+        if (firstPerson)
+        {
+            // Favor the current frame as the hand crosses a contrasting background.
+            camera.taaBaseBlendFactor = .78f;
+            camera.taaAntiFlicker = .4f;
+            camera.taaHistorySharpening = .15f;
+            camera.taaSharpenMode = HDAdditionalCameraData.TAASharpenMode.PostSharpen;
+            camera.taaSharpenStrength = .1f;
+        }
+        else
+        {
+            camera.taaSharpenMode = HDAdditionalCameraData.TAASharpenMode.ContrastAdaptiveSharpening;
+            camera.taaSharpenStrength = .45f;
+        }
     }
 
     public static void ApplyGraphicsQuality()
@@ -183,7 +195,7 @@ public static class BenSongScenes
             foreach (var root in scene.GetRootGameObjects())
             {
                 foreach (var cam in root.GetComponentsInChildren<HDAdditionalCameraData>(true))
-                    if (cam.CompareTag("MainCamera")) ConfigureCamera(cam);
+                    if (cam.CompareTag("MainCamera")) ConfigureCamera(cam, path == Riverside);
                 foreach (var light in root.GetComponentsInChildren<Light>(true))
                     if (light.type == LightType.Directional && light.shadows != LightShadows.None)
                         ConfigureSun(light.GetComponent<HDAdditionalLightData>(), path == Riverside ? 2 : 3);
@@ -230,7 +242,7 @@ public static class BenSongScenes
         camera.nearClipPlane = .05f;
         camera.farClipPlane = 330;
         var settings = camera.gameObject.AddComponent<HDAdditionalCameraData>();
-        ConfigureCamera(settings);
+        ConfigureCamera(settings, firstPerson: !studioFill);
         return camera;
     }
 

@@ -419348,15 +419348,15 @@ MonoBehaviour:
   SMAAQuality: 2
   dithering: 0
   stopNaNs: 0
-  taaSharpenStrength: 0.45
+  taaSharpenStrength: 0.1
   TAAQuality: 2
-  taaSharpenMode: 2
+  taaSharpenMode: 1
   taaRingingReduction: 0
-  taaHistorySharpening: 0.35
-  taaAntiFlicker: 0.5
+  taaHistorySharpening: 0.15
+  taaAntiFlicker: 0.4
   taaMotionVectorRejection: 0
   taaAntiHistoryRinging: 1
-  taaBaseBlendFactor: 0.875
+  taaBaseBlendFactor: 0.78
   taaJitterScale: 1
   physicalParameters:
     m_Iso: 200
