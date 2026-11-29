@@ -29,6 +29,8 @@ STEMS = {'ban_chua': [(212,407),(217,373),(240,287),(271,211)],
 
 def controls(species, across, along):
     result = []
+    # Keep individual bần tips visible on the photographic tier as the twig settles.
+    tip_gain = 1.40 if species == 'ban_chua' else 1.
     for index, blade in enumerate(BLADES[species]):
         base, tip = np.asarray(blade, dtype=float).reshape(2, 2)
         direction = tip - base
@@ -47,7 +49,7 @@ def controls(species, across, along):
                 separations[-1] = abs(u+v-1)
             return min(separations) - .04*np.linalg.norm(p-tip)/length
         bend = max(candidates, key=clearance)
-        displacement = normal * np.clip(.099*length, 3., 8.5) / 512
+        displacement = normal * (tip_gain * np.clip(.099*length, 3., 8.5)) / 512
         result.extend([(base / 512, np.zeros(2), 0.),
                        (bend / 512, displacement, (index*2.399963 + .4) % (2*np.pi))])
     result.extend((np.array(p)/512, np.zeros(2), 0.) for p in STEMS[species])

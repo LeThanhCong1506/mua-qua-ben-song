@@ -124,8 +124,11 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds,
                 float stroke = sin(t * LeafMotion.z - .73*along + .45*spray + leafSeed);
                 float flutter = sin(t * (LeafMotion.w + 1.35*midrib.y) - .49*along
                                     + leafSeed*1.61 + .7*stroke - .55*reach);
-                float flex = load * (.70 + .30*reach) * (.14 + .46*stroke);
-                float twist = load * (.31*stroke + (.12 + .23*saturate(load)) * flutter);
+                // A free blade bends more readily than its twig. Ease the extra
+                // travel at peak gusts so a broad leaf can still turn edge-on smoothly.
+                float leafLoad = load / (1 + .60 * max(0, load - 1));
+                float flex = 1.45 * leafLoad * (.70 + .30*reach) * (.14 + .46*stroke);
+                float twist = 1.18 * leafLoad * (.31*stroke + (.12 + .23*saturate(load)) * flutter);
                 float3 leafQ = .5 * (cross(midrib, wind) * flex + midrib * twist);
                 float leafW = sqrt(saturate(1 - dot(leafQ,leafQ)));
                 lever = (leafRoot - hingeArm) + BenSongRotateLeaf(arm - leafRoot, leafQ, leafW);

@@ -26,7 +26,7 @@ public static class BenSongWind
         { "Chuoi_Tripo_LOD", new Vector4(.98f, .0064f, .0016f, 1) },
         { "coconut_palm", new Vector4(6.3f, .039f, .007f, 1) },
         { "bamboo_clump", new Vector4(5.26f, .042f, .008f, 1) },
-        { "ban_chua", new Vector4(5.62f, .019f, .003f, 1) },
+        { "ban_chua", new Vector4(5.62f, .0076f, .0012f, 1) },
         { "luc_binh", new Vector4(.25f, 0, 0, 2) }
     };
 
@@ -36,7 +36,7 @@ public static class BenSongWind
     {
         return (species, surface) switch
         {
-            ("ban_chua", "Bần · twigs and broad foliage") => new Vector4(.12f, .12f, 2.65f, 8.2f),
+            ("ban_chua", "Bần · twigs and broad foliage") => new Vector4(.055f, .055f, 2.65f, 8.2f),
             ("bamboo_clump", "bamboo_spray") => new Vector4(.34f, .30f, 3.15f, 9.1f),
             ("banana_clump", "banana_blade") => new Vector4(.21f, .19f, 2.08f, 5.7f),
             ("Chuoi_Tripo_LOD", _) when surface.StartsWith("tripo_material_", StringComparison.Ordinal)
