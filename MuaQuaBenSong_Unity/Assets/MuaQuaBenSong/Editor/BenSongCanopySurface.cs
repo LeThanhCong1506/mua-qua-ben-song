@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.SceneManagement;
 
 // The individual blades already have photographed UVs and per-blade vertex colours.
@@ -220,6 +221,9 @@ public static class BenSongCanopySurface
         material.shader = source.shader;
         material.CopyPropertiesFromMaterial(source);
         material.SetTexture("baseColorTexture", texture);
+        // An individual blade has distinct upper and lower surfaces.
+        material.SetFloat("_DoubleSidedNormalMode", 0f); // HDRP Flip
+        HDMaterial.ValidateMaterial(material);
         material.enableInstancing = true;
         material.SetShaderPassEnabled("MotionVectors", true);
         EditorUtility.SetDirty(material);

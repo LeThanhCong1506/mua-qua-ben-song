@@ -1,4 +1,4 @@
-"""Rebuild the bần chua tree's woody geometry at all four viewing distances."""
+"""Rebuild the bần chua tree and canopy at all four viewing distances."""
 import argparse
 from pathlib import Path
 import shutil
@@ -12,7 +12,6 @@ from riverside_details import broadleaf
 from scene_glb import Scene
 
 ART = VEG.parents[1] / 'MuaQuaBenSong_Unity/Assets/MuaQuaBenSong/Art/Vegetation'
-BARK = 'Bark · tide and weather'
 
 
 def distance_template(tier):
@@ -21,15 +20,15 @@ def distance_template(tier):
 
 
 def build_distance(tier, destination):
-    """Carry the authored leaf cards, textures and node IDs into a new bark bake."""
+    """Keep each tier's material slots, embedded textures and Unity node IDs."""
     template = distance_template(tier)
-    original, leaf_blob, _ = read_model(template)
+    original, template_blob, _ = read_model(template)
     with tempfile.TemporaryDirectory() as temporary:
-        path = Path(temporary) / 'wood.glb'
+        path = Path(temporary) / 'tree.glb'
         broadleaf(path, tier)
-        baked, bark_blob, _ = read_model(path)
-    bark = next(p for m in baked['meshes'] for p in m['primitives']
-                if baked['materials'][p['material']]['name'] == BARK)
+        baked, geometry_blob, _ = read_model(path)
+    geometry = {baked['materials'][p['material']]['name']: p
+                for m in baked['meshes'] for p in m['primitives']}
     scene = Scene()
     scene.d = {**original, 'accessors': [], 'bufferViews': []}
     copied = {}
@@ -51,13 +50,13 @@ def build_distance(tier, destination):
         return scene.insert('accessors', record)
 
     for image in scene.d.get('images', []):
-        image['bufferView'] = copy_view(original, leaf_blob, image['bufferView'])
+        image['bufferView'] = copy_view(original, template_blob, image['bufferView'])
     for mesh in scene.d['meshes']:
         for primitive in mesh['primitives']:
             name = original['materials'][primitive['material']]['name']
-            doc, blob, source = (baked,bark_blob,bark) if name == BARK else (original,leaf_blob,primitive)
-            primitive['indices'] = copy_accessor(doc, blob, source['indices'])
-            primitive['attributes'] = {k:copy_accessor(doc,blob,i) for k,i in source['attributes'].items()}
+            source = geometry[name]
+            primitive['indices'] = copy_accessor(baked, geometry_blob, source['indices'])
+            primitive['attributes'] = {k:copy_accessor(baked,geometry_blob,i) for k,i in source['attributes'].items()}
     scene.save(destination)
 
 

@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 
 // The small source file describes one photographed spray. The importer lays
 // its separate leaves along every existing twig of the high-quality bần mesh.
-[ScriptedImporter(1, "banleaves")]
+[ScriptedImporter(2, "banleaves")]
 internal sealed class BenSongWoodyLeafImporter : ScriptedImporter
 {
     const string Source = "Assets/MuaQuaBenSong/Art/Vegetation/ban_chua.glb";
@@ -68,6 +68,18 @@ internal sealed class BenSongWoodyLeafImporter : ScriptedImporter
     {
         public readonly Vector3[] points = new Vector3[12], normals = new Vector3[12];
         public int gridMask;
+    }
+
+    // Turn each blade about its own petiole. Its stem and neighbours keep their
+    // original attachments even when a spray is seen directly from the side.
+    static Quaternion RestRotation(Vector3 midrib, Vector3 baseNormal, Vector2 photoRoot, Vector3 twigRoot)
+    {
+        float phase = Vector2.Dot(photoRoot, new Vector2(31.7f, 19.3f))
+            + Vector3.Dot(twigRoot, new Vector3(2.3f, 4.1f, 3.7f));
+        Vector3 across = Vector3.Cross(midrib, baseNormal);
+        float pitch = 30f * Mathf.Sin(phase);
+        float roll = 38f * Mathf.Sin(1.61f * phase + 1.2f);
+        return Quaternion.AngleAxis(pitch, across) * Quaternion.AngleAxis(roll, midrib);
     }
 
     // The ordinary LOD0 also has interpolated leaf controls. Its twelve exact
@@ -144,10 +156,13 @@ internal sealed class BenSongWoodyLeafImporter : ScriptedImporter
                     float length = axis.magnitude;
                     longestBlade = Mathf.Max(longestBlade,length);
                     var tangent = axis.normalized;
+                    var rotation = RestRotation(tangent, root[i].At(twig.normals), mark.petiole, pivot);
+                    points[n] = petiole + rotation * (points[n] - petiole + normal * (length*mark.lift));
+                    normals[n] = rotation * normal;
+                    tangent = rotation * tangent;
                     tangents[n] = new Vector4(tangent.x,tangent.y,tangent.z,1);
                     bladeRoots[n] = new Vector4(petiole.x,petiole.y,petiole.z,32f+mark.flex);
                     parentFlex = 1f-mark.petiole.y;
-                    points[n] += normal * (length*mark.lift);
                 }
                 else
                 {

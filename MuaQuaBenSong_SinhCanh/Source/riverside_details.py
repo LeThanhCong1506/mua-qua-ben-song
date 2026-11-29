@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 from scene_glb import Scene
 from growth_forks import Limb, merge_junction_normals, emit_twig
+from broadleaf_sprays import spray_grid, emit_sprays
 
 
 class Mesh:
@@ -282,6 +283,8 @@ def broadleaf(path,tier=0):
     leaf=s.insert('materials',{'name':'Bần · twigs and broad foliage','alphaMode':'MASK','alphaCutoff':.36,'doubleSided':True,
         'pbrMetallicRoughness':{'baseColorTexture':{'index':skin},'roughnessFactor':.68,'metallicFactor':0}})
     wood=Mesh();sprays=Mesh();rng=np.random.default_rng(7182)
+    grids = []
+    leaf_variation = np.random.default_rng(3471)
     fork=np.array([.11,1.30,-.08])
     leader=np.array([-.23,2.30,.16]); upper=np.array([-.46,3.06,.29])
     roots = [(i*.792+rng.normal(0,.18), rng.uniform(.62,1.22)) for i in range(8)]
@@ -324,16 +327,8 @@ def broadleaf(path,tier=0):
                 direction[1]+=rng.uniform(-.24,.24)
                 across=np.cross(direction,lateral);across/=max(.001,np.linalg.norm(across))
                 bend=rng.uniform(-.105,.105)
-                points=[];uv=[];faces=[]
-                for jj in range(4):
-                    v=jj/3;center=p+direction*v+across*bend*math.sin(math.pi*v)
-                    for ii in range(3):
-                        h=ii*.5; cor=lateral*((h-.39)*2)+across*(.04*abs(h-.5)*v)
-                        points.append(center+cor);uv.append([h,1-v])
-                    if jj:
-                        for ii in range(2):
-                            q=(jj-1)*3+ii;faces.extend([(q,q+3,q+1),(q+1,q+3,q+4)])
-                sprays.push(points,uv,faces)
+                grids.append(spray_grid(p, direction, lateral, across, bend, leaf_variation))
+    emit_sprays(sprays, grids, tier)
     first = len(wood.p)
     if tier >= 2:
         # Only limbs wide enough to affect the silhouette at these distances survive.
@@ -355,5 +350,5 @@ def ensure_modules(root):
     for name,func in [('ban_chua',broadleaf),('luc_binh',floating),('go_dat_bo',litter),('co_bo_thap',creeping)]:
         p=veg/(name+'.glb')
         source=Path(__file__) if name=='ban_chua' else plant_source
-        sources = [source, source.with_name('growth_forks.py')] if name=='ban_chua' else [source]
+        sources = [source, source.with_name('growth_forks.py'), source.with_name('broadleaf_sprays.py')] if name=='ban_chua' else [source]
         if not p.exists() or any(p.stat().st_mtime<s.stat().st_mtime for s in sources):func(p)

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.SceneManagement;
 
 public static class BenSongWind
@@ -70,11 +71,13 @@ public static class BenSongWind
             var profile = Profiles[species];
             var blade = BladeProfile(species, source.name);
             bool tree = profile.w == 1;
+            bool crownNormals = species == "ban_chua" && source.name == "Bần · twigs and broad foliage";
             // Bần and bamboo carry multiple leaf blades on each moving twig.
             if (blade.x > 0 && (species == "ban_chua" || species == "bamboo_clump"))
                 profile.w = SharedTwigForm;
             if (source.shader == shader && source.GetVector(Wind) == profile
                 && source.GetVector(LeafMotion) == blade && source.enableInstancing
+                && (!crownNormals || source.GetFloat("_DoubleSidedNormalMode") == 2f)
                 && (!tree || source.GetShaderPassEnabled("MotionVectors")))
             {
                 cache[key] = source;
@@ -108,6 +111,12 @@ public static class BenSongWind
                 throw new InvalidOperationException("Missing wind profile on " + material.name);
             material.SetVector(Wind, profile);
             material.SetVector(LeafMotion, blade);
+            if (crownNormals)
+            {
+                // Both sides of an aggregate spray share the crown's outward shading normal.
+                material.SetFloat("_DoubleSidedNormalMode", 2f); // HDRP None
+                HDMaterial.ValidateMaterial(material);
+            }
             material.enableInstancing = true;
             // Moving canopy silhouettes can span several pixels. HDRP evaluates
             // the same graph with its previous-frame time in the motion pass.

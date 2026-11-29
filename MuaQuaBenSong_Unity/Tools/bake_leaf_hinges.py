@@ -80,6 +80,11 @@ def bake_species(species):
         if not lod.exists():
             continue
         for material, points, uv, faces in primitives(lod, species):
+            if species == 'ban_chua':
+                # Each low-detail spray has its own complete UV rectangle and
+                # petiole, even where occupied sheets on two branches overlap.
+                rows.append(np.column_stack((points, card_hinges(points, uv, faces, .39))))
+                continue
             # Reduced meshes include merged cards and detached triangles. Transfer
             # attachments from the full plant, not from these new triangle islands.
             tree, original = references[material]
