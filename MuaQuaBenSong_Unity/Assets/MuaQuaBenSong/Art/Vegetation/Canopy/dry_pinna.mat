@@ -147,6 +147,7 @@ Material:
     - roughnessFactor: 0.8
     - transmissionFactor: 0
     m_Colors:
+    - _BenSongLeafMotion: {r: 0.2, g: 0.13, b: 2.34, a: 6.3}
     - _BenSongWind: {r: 6.3, g: 0.039, b: 0.007, a: 1}
     - _DoubleSidedConstants: {r: -1, g: -1, b: -1, a: 0}
     - _EmissionColor: {r: 1, g: 1, b: 1, a: 1}

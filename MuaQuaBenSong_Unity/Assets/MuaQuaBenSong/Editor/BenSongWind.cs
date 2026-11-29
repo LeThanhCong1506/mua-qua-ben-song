@@ -11,6 +11,7 @@ public static class BenSongWind
     const string Prefabs = "Assets/MuaQuaBenSong/Prefabs/Vegetation/";
     const string Folder = "Assets/MuaQuaBenSong/Art/Vegetation/Wind";
     static readonly int Wind = Shader.PropertyToID("_BenSongWind");
+    static readonly int LeafMotion = Shader.PropertyToID("_BenSongLeafMotion");
 
     // Height and two displacement amplitudes in mesh metres, then form (herb/tree/floating).
     // Trees use the amplitudes for two slow gusts acting on the whole canopy.
@@ -28,6 +29,23 @@ public static class BenSongWind
         { "ban_chua", new Vector4(5.62f, .019f, .003f, 1) },
         { "luc_binh", new Vector4(.25f, 0, 0, 2) }
     };
+
+    // Maximum bend and roll (radians), followed by spray and blade rates
+    // (radians per second). Vertices without a baked petiole stay on the trunk.
+    static Vector4 BladeProfile(string species, string surface)
+    {
+        return (species, surface) switch
+        {
+            ("ban_chua", "Bần · twigs and broad foliage") => new Vector4(.32f, .40f, 2.65f, 8.2f),
+            ("bamboo_clump", "bamboo_spray") => new Vector4(.34f, .30f, 3.15f, 9.1f),
+            ("banana_clump", "banana_blade") => new Vector4(.21f, .19f, 2.08f, 5.7f),
+            ("Chuoi_Tripo_LOD", _) when surface.StartsWith("tripo_material_", StringComparison.Ordinal)
+                => new Vector4(.21f, .19f, 2.08f, 5.7f),
+            ("coconut_palm", "palm_pinna") => new Vector4(.26f, .24f, 2.50f, 7.4f),
+            ("coconut_palm", "dry_pinna") => new Vector4(.20f, .13f, 2.34f, 6.3f),
+            _ => Vector4.zero
+        };
+    }
 
     sealed class Bindings
     {
@@ -49,7 +67,9 @@ public static class BenSongWind
             }
             var sourcePath = AssetDatabase.GetAssetPath(source);
             var profile = Profiles[species];
-            if (source.shader == shader && source.GetVector(Wind) == profile && source.enableInstancing
+            var blade = BladeProfile(species, source.name);
+            if (source.shader == shader && source.GetVector(Wind) == profile
+                && source.GetVector(LeafMotion) == blade && source.enableInstancing
                 && (profile.w != 1 || source.GetShaderPassEnabled("MotionVectors")))
             {
                 cache[key] = source;
@@ -82,6 +102,7 @@ public static class BenSongWind
             if (!material.HasProperty(Wind))
                 throw new InvalidOperationException("Missing wind profile on " + material.name);
             material.SetVector(Wind, profile);
+            material.SetVector(LeafMotion, blade);
             material.enableInstancing = true;
             // Moving canopy silhouettes can span several pixels. HDRP evaluates
             // the same graph with its previous-frame time in the motion pass.

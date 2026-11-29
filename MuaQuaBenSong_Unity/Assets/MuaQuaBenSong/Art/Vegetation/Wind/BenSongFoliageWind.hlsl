@@ -3,13 +3,31 @@
 
 #include "Assets/MuaQuaBenSong/Art/Vegetation/Wind/BenSongFloatingPlants.hlsl"
 
-void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds, out float3 Bent)
+float3 BenSongRotateLeaf(float3 v, float3 q, float w)
+{
+    return v + 2 * cross(q, cross(q, v) + w * v);
+}
+
+float3 BenSongLeanTree(float3 v, float2 direction, float sine, float cosine)
+{
+    float along = dot(v.xz, direction);
+    float3 result = v;
+    result.xz += direction * (v.y * sine + along * (cosine - 1));
+    result.y = v.y * cosine - along * sine;
+    return result;
+}
+
+void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds,
+    float4 Hinge, float3 Normal, float3 Tangent, float4 LeafMotion, float4 PaintedBlade,
+    out float3 Bent, out float3 BentNormal, out float3 BentTangent)
 {
     // Shader Graph supplies the previous time when HDRP renders motion vectors.
     float t = Seconds;
     float3 absoluteWS = GetAbsolutePositionWS(TransformObjectToWorld(Position));
     float3 pivotWS = GetAbsolutePositionWS(TransformObjectToWorld(float3(0, 0, 0)));
     float3 offsetWS;
+    BentNormal = Normal;
+    BentTangent = Tangent;
     if (Profile.w > 1.5)
     {
         offsetWS = BenSongFloatingPlantOffsetWS(Position, absoluteWS, pivotWS, t);
@@ -28,12 +46,61 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds, ou
         float sine, cosine;
         sincos(angle, sine, cosine);
 
-        // One rotation preserves the crown silhouette. Only the base eases into the lean.
+        // The armature and the blade root inherit exactly the same tree motion.
         float3 arm = mul((float3x3)UNITY_MATRIX_M, Position);
-        float alongWind = dot(arm.xz, windDirection);
-        float travel = arm.y * sine + alongWind * (cosine - 1);
-        float rise = arm.y * (cosine - 1) - alongWind * sine;
-        offsetWS = float3(windDirection.x * travel, rise, windDirection.y * travel);
+        float3 crownPosition = arm;
+        if (LeafMotion.x > 0 && Hinge.w >= 2)
+        {
+            float weight = saturate(Hinge.w - 2);
+            float3 hingeArm = mul((float3x3)UNITY_MATRIX_M, Hinge.xyz);
+            float3 hingeWS = pivotWS + hingeArm;
+            float along = dot(hingeWS.xz, windDirection);
+            float across = dot(hingeWS.xz, float2(-windDirection.y, windDirection.x));
+
+            // Neighbouring sprays feel the same passing gust. A second, broader
+            // swell makes the strong strokes intermittent and softens the lulls.
+            float envelope = .52 + .27 * slowGust + .21 * sin(1.33*t - .42*along + .18*across);
+            float load = .28 + .72 * smoothstep(.08, .90, envelope);
+            float spray = sin(t * LeafMotion.z - .75*along + .21*across + .37*slowGust - .60*weight);
+
+            // The smaller reversal travels down the blade. Duplicate vertices
+            // on either side of a texture seam receive the same hinge and phase.
+            float seed = dot(Hinge.xyz / Profile.x, float3(19.7, 11.3, 16.1));
+            float3 lever = arm - hingeArm;
+            float edgeLag = clamp(1.7 * dot(lever.xz, float2(-windDirection.y, windDirection.x)), -.8, .8);
+            float flick = sin(t * LeafMotion.w - .49*along + seed + .92*spray - 1.1*weight - edgeLag);
+            float bend = weight * load * LeafMotion.x * (.23 + .77*spray + .16*flick);
+            float roll = weight * load * LeafMotion.y * flick;
+            float3 bendAxis = float3(windDirection.y, 0, -windDirection.x);
+            float3 rollAxis = normalize(float3(hingeArm.x, .24 + .15*sin(seed), hingeArm.z));
+            // A single unit quaternion preserves a blade's radius about its
+            // attachment even at the peak of a gust. Rotate its shading frame too.
+            float3 q = .5 * (bendAxis * bend + rollAxis * roll);
+            float w = sqrt(saturate(1 - dot(q,q)));
+            float3 restNormal = Normal;
+            float3 restTangent = Tangent;
+            // Close bần and bamboo sprays contain several photographed blades.
+            // Their sampled petioles have zero offset. Each tip has its own
+            // transverse deflection and phase, shared by all rendering passes.
+            // Missing UV channels on imported meshes can alias another stream.
+            // Tagged phases distinguish a baked tip from a regular texture UV.
+            [branch] if (PaintedBlade.w >= 16 && PaintedBlade.w < 22.29)
+            {
+                float tipOscillation = sin(t * (LeafMotion.w * 1.08) - .49*along + seed
+                                           + .60*spray - .70*weight + (PaintedBlade.w - 16));
+                float3 localTravel = PaintedBlade.xyz * (load * tipOscillation);
+                lever += mul((float3x3)UNITY_MATRIX_M, localTravel);
+                float3 localTurn = localTravel / (.015*Profile.x);
+                restNormal += cross(localTurn, Normal);
+                restTangent += cross(localTurn, Tangent);
+            }
+            crownPosition = hingeArm + BenSongRotateLeaf(lever, q, w);
+            float3 normalWS = BenSongRotateLeaf(TransformObjectToWorldNormal(restNormal, false), q, w);
+            float3 tangentWS = BenSongRotateLeaf(TransformObjectToWorldDir(restTangent, false), q, w);
+            BentNormal = SafeNormalize(TransformWorldToObjectNormal(BenSongLeanTree(normalWS, windDirection, sine, cosine), false));
+            BentTangent = SafeNormalize(TransformWorldToObjectDir(BenSongLeanTree(tangentWS, windDirection, sine, cosine), false));
+        }
+        offsetWS = BenSongLeanTree(crownPosition, windDirection, sine, cosine) - arm;
     }
     else
     {
@@ -58,10 +125,15 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds, ou
     Bent = Position + mul((float3x3)UNITY_MATRIX_I_M, offsetWS);
 }
 
-void BenSongFoliageWind_half(half3 Position, half4 Profile, half Seconds, out half3 Bent)
+void BenSongFoliageWind_half(half3 Position, half4 Profile, half Seconds,
+    half4 Hinge, half3 Normal, half3 Tangent, half4 LeafMotion, half4 PaintedBlade,
+    out half3 Bent, out half3 BentNormal, out half3 BentTangent)
 {
-    float3 result;
-    BenSongFoliageWind_float(Position, Profile, Seconds, result);
-    Bent = result;
+    float3 position, normal, tangent;
+    BenSongFoliageWind_float(Position, Profile, Seconds, Hinge, Normal, Tangent, LeafMotion, PaintedBlade,
+        position, normal, tangent);
+    Bent = position;
+    BentNormal = normal;
+    BentTangent = tangent;
 }
 #endif

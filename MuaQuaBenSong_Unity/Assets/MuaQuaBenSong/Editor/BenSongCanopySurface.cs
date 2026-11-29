@@ -93,7 +93,7 @@ public static class BenSongCanopySurface
         var source = imported.sharedMesh;
         string name = (leafSlot.HasValue ? "Banana_LOD" : "TripoBanana_LOD") + level;
         var path = Surfaces + name + ".asset";
-        var revision = leafSlot.HasValue ? "CanopyUV1_" : "TripoBasalSheaths3_" + AssetDatabase.GetAssetDependencyHash(Sheaths);
+        var revision = leafSlot.HasValue ? "CanopyHinges2_" : "TripoHinges2_" + AssetDatabase.GetAssetDependencyHash(Sheaths);
         var hash = revision + AssetDatabase.GetAssetDependencyHash(AssetDatabase.GetAssetPath(source));
         var saved = AssetDatabase.LoadAssetAtPath<Mesh>(path);
         if (saved && AssetDatabase.GetLabels(saved).Contains(hash)) return saved;
@@ -111,13 +111,18 @@ public static class BenSongCanopySurface
         {
             EditorUtility.CopySerialized(mesh, saved);
             UnityEngine.Object.DestroyImmediate(mesh);
-            EditorUtility.SetDirty(saved);
         }
         else
         {
             saved = mesh;
             AssetDatabase.CreateAsset(saved, path);
         }
+        // Update the resident mesh itself: CopySerialized can leave its old GPU
+        // vertex layout active even when the serialized UV data is correct.
+        BenSongLeafHinges.Apply(saved, leafSlot.HasValue ? "banana_clump" : "Chuoi_Tripo_LOD",
+            new List<int> { leafSlot ?? 0 });
+        saved.UploadMeshData(false);
+        EditorUtility.SetDirty(saved);
         AssetDatabase.SetLabels(saved, new[] { hash });
         AssetDatabase.SaveAssetIfDirty(saved);
         return saved;
