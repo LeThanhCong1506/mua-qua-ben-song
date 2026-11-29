@@ -5,6 +5,7 @@
 
 float4 _BenSongCanopyWind;
 float4 _BenSongPreviousCanopyWind;
+static const float BenSongMinimumLeafWind = .20;
 
 float3 BenSongRotateLeaf(float3 v, float3 q, float w)
 {
@@ -69,8 +70,10 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds,
             // Neighbouring sprays feel the same passing gust. A second, broader
             // swell makes the strong strokes intermittent and softens the lulls.
             float envelope = .52 + .27 * slowGust + .21 * sin(1.33*t - .42*along + .18*across);
-            // Keep the same 10% breeze as BenSongCanopyWind through the quietest part of a gust.
-            float load = max(.10, strength * (.28 + .72 * smoothstep(.08, .90, envelope)));
+            float gustLoad = strength * (.28 + .72 * smoothstep(.08, .90, envelope));
+            float bladeLoad = max(BenSongMinimumLeafWind, gustLoad);
+            // Shared twig hinges carry several blades. A banana or palm hinge carries a single blade.
+            float hingeLoad = Profile.w == 1.25 ? max(.10, gustLoad) : bladeLoad;
             float spray = sin(t * LeafMotion.z - .75*along + .21*across + .37*slowGust - .60*weight);
 
             // The smaller reversal travels down the blade. Duplicate vertices
@@ -81,8 +84,8 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds,
             float3 leafRoot = independent ? mul((float3x3)UNITY_MATRIX_M, PaintedBlade.xyz) : arm;
             float edgeLag = clamp(1.7 * dot((leafRoot - hingeArm).xz, float2(-windDirection.y, windDirection.x)), -.8, .8);
             float flick = sin(t * LeafMotion.w - .49*along + seed + .92*spray - 1.1*weight - edgeLag);
-            float bend = weight * load * LeafMotion.x * (.23 + .77*spray + .16*flick);
-            float roll = weight * load * LeafMotion.y * flick;
+            float bend = weight * hingeLoad * LeafMotion.x * (.23 + .77*spray + .16*flick);
+            float roll = weight * hingeLoad * LeafMotion.y * flick;
             float3 bendAxis = float3(windDirection.y, 0, -windDirection.x);
             float3 rollAxis = normalize(float3(hingeArm.x, .24 + .15*sin(seed), hingeArm.z));
             // A single unit quaternion preserves a blade's radius about its
@@ -98,7 +101,7 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds,
             {
                 float tipOscillation = sin(t * (LeafMotion.w * 1.08) - .49*along + seed
                                            + .60*spray - .70*weight + (PaintedBlade.w - 16));
-                float3 localTravel = PaintedBlade.xyz * (load * tipOscillation);
+                float3 localTravel = PaintedBlade.xyz * (bladeLoad * tipOscillation);
                 lever += mul((float3x3)UNITY_MATRIX_M, localTravel);
                 float3 localTurn = localTravel / (.015*Profile.x);
                 restNormal += cross(localTurn, Normal);
@@ -122,9 +125,9 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds,
                                     + leafSeed*1.61 + .7*stroke - .55*reach);
                 // A free blade bends more readily than its twig. Ease the extra
                 // travel at peak gusts so a broad leaf can still turn edge-on smoothly.
-                float leafLoad = load / (1 + .60 * max(0, load - 1));
+                float leafLoad = bladeLoad / (1 + .60 * max(0, bladeLoad - 1));
                 float flex = 1.45 * leafLoad * (.70 + .30*reach) * (.14 + .46*stroke);
-                float twist = 1.18 * leafLoad * (.31*stroke + (.12 + .23*saturate(load)) * flutter);
+                float twist = 1.18 * leafLoad * (.31*stroke + (.12 + .23*saturate(bladeLoad)) * flutter);
                 float3 leafQ = .5 * (cross(midrib, wind) * flex + midrib * twist);
                 float leafW = sqrt(saturate(1 - dot(leafQ,leafQ)));
                 lever = (leafRoot - hingeArm) + BenSongRotateLeaf(arm - leafRoot, leafQ, leafW);
@@ -151,8 +154,9 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds,
         float along = dot(absoluteWS.xz, direction);
         float gust = sin(t * 1.48 - along * .76) + .44 * sin(t * .81 - along * .25 + .7);
         float quiver = sin(t * 3.53 - along * 1.96 + dot(absoluteWS.xz, crossWind) * 1.72);
-        float lateral = strength * Profile.y * (.18 + .60 * gust) * lever;
-        float flutter = strength * Profile.z * quiver * lever;
+        float bladeLoad = max(BenSongMinimumLeafWind, strength);
+        float lateral = bladeLoad * Profile.y * (.18 + .60 * gust) * lever;
+        float flutter = bladeLoad * Profile.z * quiver * lever;
         float2 horizontal = direction * lateral + crossWind * flutter;
         float scaleY = length(mul((float3x3)UNITY_MATRIX_M, float3(0, 1, 0)));
         offsetWS = float3(horizontal.x, -.13 * abs(lateral) + .22 * flutter, horizontal.y) * scaleY;

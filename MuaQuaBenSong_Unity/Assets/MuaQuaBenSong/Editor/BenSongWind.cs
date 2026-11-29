@@ -12,6 +12,7 @@ public static class BenSongWind
     const string Folder = "Assets/MuaQuaBenSong/Art/Vegetation/Wind";
     static readonly int Wind = Shader.PropertyToID("_BenSongWind");
     static readonly int LeafMotion = Shader.PropertyToID("_BenSongLeafMotion");
+    const float SharedTwigForm = 1.25f;
 
     // Height and two displacement amplitudes in mesh metres, then form (herb/tree/floating).
     // Trees use the amplitudes for two slow gusts acting on the whole canopy.
@@ -68,9 +69,13 @@ public static class BenSongWind
             var sourcePath = AssetDatabase.GetAssetPath(source);
             var profile = Profiles[species];
             var blade = BladeProfile(species, source.name);
+            bool tree = profile.w == 1;
+            // Bần and bamboo carry multiple leaf blades on each moving twig.
+            if (blade.x > 0 && (species == "ban_chua" || species == "bamboo_clump"))
+                profile.w = SharedTwigForm;
             if (source.shader == shader && source.GetVector(Wind) == profile
                 && source.GetVector(LeafMotion) == blade && source.enableInstancing
-                && (profile.w != 1 || source.GetShaderPassEnabled("MotionVectors")))
+                && (!tree || source.GetShaderPassEnabled("MotionVectors")))
             {
                 cache[key] = source;
                 return source;
@@ -106,7 +111,7 @@ public static class BenSongWind
             material.enableInstancing = true;
             // Moving canopy silhouettes can span several pixels. HDRP evaluates
             // the same graph with its previous-frame time in the motion pass.
-            if (profile.w == 1) material.SetShaderPassEnabled("MotionVectors", true);
+            if (tree) material.SetShaderPassEnabled("MotionVectors", true);
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssetIfDirty(material);
             cache[key] = material;
