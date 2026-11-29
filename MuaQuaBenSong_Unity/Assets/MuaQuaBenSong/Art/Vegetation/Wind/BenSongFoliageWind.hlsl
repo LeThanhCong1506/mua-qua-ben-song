@@ -38,11 +38,6 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds,
 #endif
     float2 windDirection = weather.w > .5 ? weather.xy : normalize(float2(.91, .415));
     float strength = weather.w > .5 ? weather.z : 1;
-    if (strength <= 0 && Profile.w <= 1.5)
-    {
-        Bent = Position;
-        return;
-    }
     if (Profile.w > 1.5)
     {
         offsetWS = BenSongFloatingPlantOffsetWS(Position, absoluteWS, pivotWS, t);
@@ -74,7 +69,8 @@ void BenSongFoliageWind_float(float3 Position, float4 Profile, float Seconds,
             // Neighbouring sprays feel the same passing gust. A second, broader
             // swell makes the strong strokes intermittent and softens the lulls.
             float envelope = .52 + .27 * slowGust + .21 * sin(1.33*t - .42*along + .18*across);
-            float load = strength * (.28 + .72 * smoothstep(.08, .90, envelope));
+            // Keep the same 10% breeze as BenSongCanopyWind through the quietest part of a gust.
+            float load = max(.10, strength * (.28 + .72 * smoothstep(.08, .90, envelope)));
             float spray = sin(t * LeafMotion.z - .75*along + .21*across + .37*slowGust - .60*weight);
 
             // The smaller reversal travels down the blade. Duplicate vertices
