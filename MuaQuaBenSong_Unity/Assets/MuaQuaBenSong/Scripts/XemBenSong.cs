@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.SceneManagement;
 
 // The camera stays on its authored transform. A separate upright capsule moves its feet.
@@ -11,6 +12,8 @@ public sealed class XemBenSong : MonoBehaviour
     public Transform[] viewpoints;
     [Min(.1f)] public float speed = 3.5f;
     [SerializeField, Range(.25f, 5f)] float mouseSensitivity = 2f;
+    [Tooltip("Enable if this view contains a material that uses a subsurface diffusion profile.")]
+    [SerializeField] bool useSubsurfaceScattering;
 
     const float Radius = .265f;
     const float StandingHeight = 1.76f;
@@ -47,6 +50,14 @@ public sealed class XemBenSong : MonoBehaviour
     string notice;
     int captureFrame = -1;
     bool captured;
+
+    void Awake()
+    {
+        // The riverside scene and the visible arms use standard lit materials.
+        if (!TryGetComponent<HDAdditionalCameraData>(out var cameraData) || !cameraData.customRenderingSettings) return;
+        cameraData.renderingPathCustomFrameSettings.SetEnabled(FrameSettingsField.SubsurfaceScattering, useSubsurfaceScattering);
+        cameraData.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)FrameSettingsField.SubsurfaceScattering] = true;
+    }
 
     void Start()
     {

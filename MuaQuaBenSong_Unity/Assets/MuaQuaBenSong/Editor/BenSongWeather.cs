@@ -73,13 +73,12 @@ public static class BenSongWeather
         var grade = Component<ColorAdjustments>(profile);
         grade.saturation.Override(-14f);
         grade.colorFilter.Override(new Color(.90f,.96f,1f));
-        // The path, porch and opposite bank share the three shadow cascades.
+        // Reserve the near cascade for the porch and path, and cover the far bank with the second.
         var shadows = Component<HDShadowSettings>(profile);
         shadows.maxShadowDistance.Override(68f);
-        shadows.cascadeShadowSplitCount.Override(3);
-        shadows.cascadeShadowSplit1.Override(.42f);
-        shadows.cascadeShadowSplit0.Override(.13f);
-        shadows.cascadeShadowBorder2.Override(.20f);
+        shadows.cascadeShadowSplitCount.Override(2);
+        shadows.cascadeShadowSplit0.Override(.20f);
+        shadows.cascadeShadowBorder1.Override(.20f);
         // Return coloured light from the bank and porch to nearby surfaces.
         // Half-resolution diffuse rays are sufficient at the scale of this set.
         var bounce = Component<GlobalIllumination>(profile);
@@ -116,6 +115,8 @@ public static class BenSongWeather
         contact.maxDistance.Override(13f);
         contact.fadeDistance.Override(4f);
         var reflection = Component<ScreenSpaceReflection>(profile);
+        // The river and flooded fields sample baked banks. Only opaque surfaces use SSR here.
+        reflection.enabledTransparent.Override(false);
         reflection.quality.Override((int)ScalableSettingLevelParameter.Level.Low);
         reflection.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.PBRAccumulation);
         reflection.accumulationFactor.Override(.70f);

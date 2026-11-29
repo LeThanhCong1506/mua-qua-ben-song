@@ -80,6 +80,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   crown: {fileID: 6146731955346039636}
   individualLeaves: {fileID: -8285979666923498743, guid: 4f1da34a91bf9db4290d1ad5de8d8fee, type: 3}
+  paintedSprays: {fileID: 61835134890160726, guid: 4f1da34a91bf9db4290d1ad5de8d8fee, type: 3}
   leafMaterial: {fileID: 2100000, guid: a03e395a49c7346459a8ef7c1da60d87, type: 2}
   sprayCenters:
   - {x: -0.8940755, y: 2.9963856, z: -1.1660267}

@@ -206,7 +206,9 @@ public static class BenSongCanopySurface
     public static void BindIndividualLeaves()
     {
         const string materialName = "Bần · twigs and broad foliage";
-        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(Surfaces + "BanIndividualSprays.banleaves");
+        var mesh = AssetDatabase.LoadMainAssetAtPath(Surfaces + "BanIndividualSprays.banleaves") as Mesh;
+        var painted = AssetDatabase.LoadAllAssetsAtPath(Surfaces + "BanIndividualSprays.banleaves").OfType<Mesh>()
+            .Single(m => m.name == BenSongWoodyLeafImporter.PaintedCrown);
         var texture = Map("BanIndividualLeaves");
         if (!mesh || mesh.subMeshCount != 1) throw new InvalidOperationException("Missing individual bần crown.");
         var source = AssetDatabase.LoadAssetAtPath<Material>(Art + "Wind/ban_chua/" + materialName + ".mat");
@@ -237,7 +239,7 @@ public static class BenSongCanopySurface
                 .Single(r => r.sharedMaterial && r.sharedMaterial.name == materialName).GetComponent<MeshFilter>();
             var close = tree.GetComponent<BenSongCloseCanopy>();
             if (!close) close = tree.AddComponent<BenSongCloseCanopy>();
-            if (close.Bind(target, mesh, material, SprayCenters(target.sharedMesh)))
+            if (close.Bind(target, mesh, painted, material, SprayCenters(target.sharedMesh)))
                 PrefabUtility.SaveAsPrefabAsset(tree, prefabPath);
         }
         finally { PrefabUtility.UnloadPrefabContents(tree); }

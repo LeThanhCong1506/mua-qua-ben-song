@@ -10,10 +10,11 @@ using UnityEngine.Rendering;
 
 // The small source file describes one photographed spray. The importer lays
 // its separate leaves along every existing twig of the high-quality bần mesh.
-[ScriptedImporter(2, "banleaves")]
+[ScriptedImporter(3, "banleaves")]
 internal sealed class BenSongWoodyLeafImporter : ScriptedImporter
 {
     const string Source = "Assets/MuaQuaBenSong/Art/Vegetation/ban_chua.glb";
+    internal const string PaintedCrown = "Fine broadleaf sprays with blade tips";
     struct Mark
     {
         public Vector2 location, uv, petiole, tip;
@@ -117,11 +118,20 @@ internal sealed class BenSongWoodyLeafImporter : ScriptedImporter
     public override void OnImportAsset(AssetImportContext context)
     {
         context.DependsOnArtifact(Source);
+        context.DependsOnSourceAsset(BenSongPaintedLeafSprays.RecipePath);
+        context.DependsOnSourceAsset(BenSongPaintedLeafSprays.SourcePath);
         var plant = AssetDatabase.LoadAssetAtPath<GameObject>(Source);
         var source = plant.GetComponentsInChildren<MeshRenderer>(true)
             .Single(renderer => renderer.sharedMaterials.Any(m => m && m.name == "Bần · twigs and broad foliage"))
             .GetComponent<MeshFilter>().sharedMesh;
         var twigs = Twigs(source);
+        // All tiers use the same cupped sprays. Only the intermediate mesh
+        // needs extra vertices for the flutter of individual tips in the photo.
+        var painted = new Mesh { name = PaintedCrown };
+        BenSongGroundCover.CopyBuffers(source, painted);
+        BenSongPaintedLeafSprays.Refine(painted, "ban_chua", new List<int> { 0 });
+        painted.UploadMeshData(true);
+        context.AddObjectToAsset("painted-sprays", painted);
         ReadTemplate(context.assetPath, out var marks, out var faces);
         int size = marks.Length * twigs.Count;
         var points = new Vector3[size];

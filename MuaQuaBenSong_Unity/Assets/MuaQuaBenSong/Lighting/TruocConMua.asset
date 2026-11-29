@@ -183,10 +183,10 @@ MonoBehaviour:
     m_Value: 1
   cascadeShadowSplitCount:
     m_OverrideState: 1
-    m_Value: 3
+    m_Value: 2
   cascadeShadowSplit0:
     m_OverrideState: 1
-    m_Value: 0.13
+    m_Value: 0.2
   cascadeShadowSplit1:
     m_OverrideState: 1
     m_Value: 0.42
@@ -197,8 +197,8 @@ MonoBehaviour:
     m_OverrideState: 0
     m_Value: 0
   cascadeShadowBorder1:
-    m_OverrideState: 0
-    m_Value: 0
+    m_OverrideState: 1
+    m_Value: 0.2
   cascadeShadowBorder2:
     m_OverrideState: 1
     m_Value: 0.2
@@ -225,8 +225,8 @@ MonoBehaviour:
     m_OverrideState: 1
     m_Value: 1
   enabledTransparent:
-    m_OverrideState: 0
-    m_Value: 1
+    m_OverrideState: 1
+    m_Value: 0
   tracing:
     m_OverrideState: 1
     m_Value: 1

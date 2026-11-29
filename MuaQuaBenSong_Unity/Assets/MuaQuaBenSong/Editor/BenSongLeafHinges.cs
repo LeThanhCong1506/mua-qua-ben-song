@@ -38,7 +38,8 @@ internal sealed class BenSongLeafHinges : AssetPostprocessor
         if (nextImport == null) return;
         context.DependsOnSourceAsset(Table);
         context.DependsOnSourceAsset(Baker);
-        detailedSprays = assetPath == Art + "ban_chua.glb" || assetPath == Art + "bamboo_clump.glb";
+        // Bần shares a separate, tip-refined submesh asset only between its two close detail tiers.
+        detailedSprays = assetPath == Art + "bamboo_clump.glb";
         if (detailedSprays)
         {
             context.DependsOnSourceAsset(BenSongPaintedLeafSprays.RecipePath);

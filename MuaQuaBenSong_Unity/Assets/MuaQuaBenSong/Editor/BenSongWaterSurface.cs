@@ -210,13 +210,6 @@ public static class BenSongWaterSurface
             PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
         }
         BankReflection(scene, waters, refreshBankReflection);
-        var camera = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<HDAdditionalCameraData>(true))
-            .Single(data => data.CompareTag("MainCamera"));
-        camera.customRenderingSettings = true;
-        camera.renderingPathCustomFrameSettings.SetEnabled(FrameSettingsField.TransparentSSR, true);
-        camera.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)FrameSettingsField.TransparentSSR] = true;
-        EditorUtility.SetDirty(camera);
-        PrefabUtility.RecordPrefabInstancePropertyModifications(camera);
         var motion = landscape.GetComponent<BenSongWaterMotion>();
         if (!motion) motion = landscape.AddComponent<BenSongWaterMotion>();
         motion.rippleShader = AssetDatabase.LoadAssetAtPath<Shader>(Art+"RiverRipple.shader");
