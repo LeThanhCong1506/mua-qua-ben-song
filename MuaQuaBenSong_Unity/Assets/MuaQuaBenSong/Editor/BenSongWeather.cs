@@ -43,6 +43,8 @@ public static class BenSongWeather
         }
 
         var environment = Component<VisualEnvironment>(profile);
+        if (!environment.windOrientation.overrideState) environment.windOrientation.Override(24.515f);
+        if (!environment.windSpeed.overrideState) environment.windSpeed.Override(20f);
         // Open-shade surfaces should receive the same storm panorama shown by the camera.
         environment.skyAmbientMode.Override(SkyAmbientMode.Dynamic);
         var sky = Component<HDRISky>(profile);

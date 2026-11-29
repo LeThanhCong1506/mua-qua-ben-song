@@ -202,12 +202,79 @@ public static class BenSongCanopySurface
         finally { PrefabUtility.UnloadPrefabContents(prefab); }
     }
 
+    public static void BindIndividualLeaves()
+    {
+        const string materialName = "Bần · twigs and broad foliage";
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(Surfaces + "BanIndividualSprays.banleaves");
+        var texture = Map("BanIndividualLeaves");
+        if (!mesh || mesh.subMeshCount != 1) throw new InvalidOperationException("Missing individual bần crown.");
+        var source = AssetDatabase.LoadAssetAtPath<Material>(Art + "Wind/ban_chua/" + materialName + ".mat");
+        const string materialPath = Surfaces + "BanIndividualLeaves.mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        if (!material)
+        {
+            material = new Material(source) { name = "BanIndividualLeaves" };
+            AssetDatabase.CreateAsset(material, materialPath);
+        }
+        // Use the same lighting and wind profile on the two adjacent detail tiers.
+        material.shader = source.shader;
+        material.CopyPropertiesFromMaterial(source);
+        material.SetTexture("baseColorTexture", texture);
+        material.enableInstancing = true;
+        material.SetShaderPassEnabled("MotionVectors", true);
+        EditorUtility.SetDirty(material);
+        AssetDatabase.SaveAssetIfDirty(material);
+
+        string prefabPath = Prefabs + "ban_chua.prefab";
+        var tree = PrefabUtility.LoadPrefabContents(prefabPath);
+        try
+        {
+            var target = tree.GetComponent<LODGroup>().GetLODs()[0].renderers
+                .Single(r => r.sharedMaterial && r.sharedMaterial.name == materialName).GetComponent<MeshFilter>();
+            var close = tree.GetComponent<BenSongCloseCanopy>();
+            if (!close) close = tree.AddComponent<BenSongCloseCanopy>();
+            if (close.Bind(target, mesh, material, SprayCenters(target.sharedMesh)))
+                PrefabUtility.SaveAsPrefabAsset(tree, prefabPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(tree); }
+    }
+
+    // Half the sprays cover the whole crown, even where several trees overlap.
+    // Use the existing attachment channel to collect one point per curved spray.
+    static Vector3[] SprayCenters(Mesh mesh)
+    {
+        using var source = MeshUtility.AcquireReadOnlyMeshData(mesh);
+        var data = source[0];
+        using var points = new Unity.Collections.NativeArray<Vector3>(data.vertexCount, Unity.Collections.Allocator.Temp);
+        using var pivots = new Unity.Collections.NativeArray<Vector4>(data.vertexCount, Unity.Collections.Allocator.Temp);
+        using var uv = new Unity.Collections.NativeArray<Vector2>(data.vertexCount, Unity.Collections.Allocator.Temp);
+        data.GetVertices(points);
+        data.GetUVs(2, pivots);
+        data.GetUVs(0, uv);
+        var sprays = new Dictionary<Vector3, Bounds>();
+        for (int i = 0; i < points.Length; i++)
+        {
+            if (pivots[i].w < 2f) continue;
+            // Ignore the interpolated near-detail vertices between the original
+            // 2 x 3 card cells: their floating-point pivot is rounded differently.
+            float u = uv[i].x * 2f, v = uv[i].y * 3f;
+            if (Mathf.Abs(u - Mathf.Round(u)) > 1e-5f || Mathf.Abs(v - Mathf.Round(v)) > 1e-5f) continue;
+            Vector3 key = pivots[i];
+            if (!sprays.TryGetValue(key, out var bounds)) bounds = new Bounds(points[i], Vector3.zero);
+            bounds.Encapsulate(points[i]);
+            sprays[key] = bounds;
+        }
+        if (sprays.Count == 0) throw new InvalidOperationException("Missing bần spray positions.");
+        return sprays.Values.Where((_, index) => index % 2 == 0).Select(bounds => bounds.center).ToArray();
+    }
+
     public static void Apply(Scene scene)
     {
         Bind("banana_clump", LeafMaterial("banana_clump", "banana_blade", "Banana_Colour", 1f));
         Bind("Chuoi_Tripo_LOD");
         Bind("coconut_palm", LeafMaterial("coconut_palm", "palm_pinna", "Palm_Green", .53f),
             LeafMaterial("coconut_palm", "dry_pinna", "Palm_Dry", .80f));
+        BindIndividualLeaves();
     }
 }
 
