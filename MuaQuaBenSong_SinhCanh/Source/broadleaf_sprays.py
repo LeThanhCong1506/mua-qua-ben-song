@@ -56,11 +56,19 @@ def spread_centers(centers, count):
     return sorted(chosen)
 
 
-def emit_sprays(mesh, grids, tier):
+def emit_sprays(mesh, grids, tier, outer_count):
     grids = np.asarray(grids)
     extent = np.ptp(grids.reshape(-1, 3), axis=0)
     center = grids.reshape(-1, 3).min(0) + .5*extent
-    ids = range(len(grids)) if tier == 0 else spread_centers(grids.mean(1), (0,351,124,84)[tier])
+    if tier == 0:
+        ids = range(len(grids))
+    else:
+        # Keep the original outer coverage; thin the upper interior independently
+        # so neither outer edges nor the new growth vanish at a detail transition.
+        centers = grids.mean(1)
+        ids = spread_centers(centers[:outer_count], (0,351,124,84)[tier])
+        inside = spread_centers(centers[outer_count:], (0,49,21,13)[tier])
+        ids.extend(outer_count+i for i in inside)
     for index in ids:
         points = grids[index]
         root = points[0] + .78*(points[1]-points[0])
@@ -79,3 +87,4 @@ def emit_sprays(mesh, grids, tier):
         if np.dot(surface.mean(0), outward.mean(0)) < 0:
             surface = -surface
         mesh.n[first:] = unit(.56*surface+.44*outward)
+    return ids

@@ -5,7 +5,7 @@ import math
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 from scene_glb import Scene
-from growth_forks import Limb, merge_junction_normals, emit_twig
+from growth_forks import Limb, merge_junction_normals, emit_twig, emit_petiole_support
 from broadleaf_sprays import spray_grid, emit_sprays
 
 
@@ -278,19 +278,100 @@ def tidal_bole(wood, roots, tier=0):
     return rings[splice,:-1], uvs[splice,:-1]
 
 
+def inner_crown(bole, tier, grids, shoots, variation):
+    """Five ascending forks share the bole, with open sky between their terminal sprays."""
+    rng = np.random.default_rng(5043)
+    def add_shoots(branchlet, angle):
+        for bud in range(5):
+            t = (bud+rng.uniform(.2,.8))/5
+            onset = branchlet.stations[1]+t*(branchlet.stations[-1]-branchlet.stations[1])
+            phi = angle + (-1 if bud%2 else 1)*rng.uniform(.30,1.55)
+            radial = np.array([np.cos(phi),0.,np.sin(phi)])
+            root = branchlet.curve(onset) + radial*rng.uniform(.07,.16) + [0,rng.uniform(0,.09),0]
+            direction = radial*rng.uniform(.36,.63) + [0,rng.uniform(-.15,.38),0]
+            lateral = np.cross(radial,[0,1,0])*rng.uniform(.20,.31)
+            lateral[1] = rng.uniform(-.21,.21)
+            normal = np.cross(direction,lateral)
+            grid = spray_grid(root,direction,lateral,normal/np.linalg.norm(normal),rng.uniform(-.07,.07),variation)
+            grids.append(grid)
+            shoots.append((branchlet,onset,root,root+.22*direction))
+    for i, height in enumerate((3.01, 3.32, 3.63, 3.95, 4.31)):
+        station = np.interp(height, bole.curve(bole.stations)[:,1], bole.stations)
+        base = bole.curve(station)
+        angle = -.46 + i*2.40 + rng.uniform(-.23,.23)
+        outward = np.array([np.cos(angle), 0., np.sin(angle)])
+        cross = np.array([-outward[2], 0., outward[0]])
+        reach = 1.23-.12*i
+        rise = 1.11-.14*i
+        mid = base + outward*.38*reach + [0,.58*rise,0]
+        tip = base + outward*reach + cross*rng.uniform(-.18,.18) + [0,rise,0]
+        limb = bole.attach(station, [base,mid,tip], [.041,.026,.009], [9,5,4,3][tier])
+        for k, along in enumerate((.47,.76)):
+            at = along*limb.stations[-1]
+            start = limb.curve(at)
+            side = (-1 if k==0 else 1)*cross
+            elbow = start + outward*rng.uniform(.05,.20) + side*rng.uniform(.16,.30) + [0,.25,0]
+            end = elbow + side*rng.uniform(.18,.38) + [0,rng.uniform(.18,.37),0]
+            branchlet = limb.attach(at,[start,elbow,end],[.014,.009,.004],[6,4,3,3][tier])
+            add_shoots(branchlet,angle)
+    # Upper laterals have a few live forks on their inner flanks before the
+    # heavy outer fans. Alternate the return direction to leave gaps between tiers.
+    for i in (2,3,7):
+        limb = bole.grafts[i][-1]
+        at = limb.stations[1]+.58*(limb.stations[-1]-limb.stations[1])
+        start = limb.curve(at)
+        outward = np.array([start[0],0.,start[2]])
+        outward /= np.linalg.norm(outward)
+        side = np.cross(outward,[0,1,0])*(1 if i==3 else -1)
+        elbow = start + .19*side - .12*outward + [0,.37,0]
+        end = elbow + .31*side - .30*outward + [0,.41,0]
+        shoot = limb.attach(at,[start,elbow,end],[.016,.011,.004],[6,4,3,3][tier])
+        add_shoots(shoot,np.arctan2(end[2]-elbow[2],end[0]-elbow[0]))
+
+
+def connect_sprays(wood, bole, shoots, visible, tier):
+    # A distant spray keeps the same photographed root. Draw its woody path
+    # back to the bole even where the full cylindrical fork is subpixel.
+    coarse_axes = {}
+    if tier >= 2:
+        used = {shoots[i][0] for i in visible}
+        for *_, primary in bole.grafts:
+            forks, primary.grafts = primary.grafts, []
+            for start,_,_,_,child in forks:
+                if child not in used:
+                    continue
+                foot = primary.rendered_axis(start,tier)
+                elbow,tip = child.curve(child.stations[1:])
+                emit_twig(wood, foot, elbow, tip, (child.radii[0],child.radii[1]))
+                coarse_axes[child] = (elbow,tip)
+    for i in visible:
+        limb,station,root,tip = shoots[i]
+        if tier >= 2:
+            elbow,end = coarse_axes[limb]
+            t = (station-limb.stations[1])/(limb.stations[-1]-limb.stations[1])
+            start = elbow+t*(end-elbow)
+        else:
+            start = limb.rendered_axis(station,tier)
+        if tier:
+            emit_petiole_support(wood,start,root)
+        else:
+            emit_twig(wood,start,root,tip)
+
+
 def broadleaf(path,tier=0):
     s=Scene();bark=woody_material(s);skin=s.texture('Broadleaf branch spray',pixels(foliage_card(),'PNG'),'image/png')
     leaf=s.insert('materials',{'name':'Bần · twigs and broad foliage','alphaMode':'MASK','alphaCutoff':.36,'doubleSided':True,
         'pbrMetallicRoughness':{'baseColorTexture':{'index':skin},'roughnessFactor':.68,'metallicFactor':0}})
     wood=Mesh();sprays=Mesh();rng=np.random.default_rng(7182)
-    grids = []
+    grids, shoots = [], []
     leaf_variation = np.random.default_rng(3471)
     fork=np.array([.11,1.30,-.08])
     leader=np.array([-.23,2.30,.16]); upper=np.array([-.46,3.06,.29])
     roots = [(i*.792+rng.normal(0,.18), rng.uniform(.62,1.22)) for i in range(8)]
     foot, foot_uv = tidal_bole(wood, roots, tier)
-    bole = Limb([(.105,.90,-.046), fork, (-.018,1.74,.031), leader, (-.34,2.70,.22), upper],
-                [.211,.196,.170,.136,.095,.043], [1.,0.,0.], [24,12,7,5][tier])
+    bole = Limb([(.105,.90,-.046), fork, (-.018,1.74,.031), leader, (-.34,2.70,.22), upper,
+                 (-.49,3.45,.30),(-.34,3.94,.21),(-.32,4.33,.15),(-.15,4.70,.12)],
+                [.211,.196,.170,.136,.095,.059,.044,.034,.021,.0065], [1.,0.,0.], [24,12,7,5][tier])
     bole.base = foot
     bole.base_uv = foot_uv
     bole.wrap = 2.
@@ -320,22 +401,18 @@ def broadleaf(path,tier=0):
                 t=rng.uniform(.12,1.);twig=kn*(1-t)+end*t;p=twig+u3*rng.uniform(.04,.32)
                 direction=u3*rng.uniform(.40,.80)+np.array([0,rng.uniform(-.21,.63),0])
                 onset = secondary.stations[1]*(1-t)+secondary.stations[-1]*t
-                if not tier:
-                    emit_twig(wood, secondary.curve(onset), p, p+direction*.27)
+                shoots.append((secondary,onset,p,p+direction*.27))
                 lateral=np.cross(direction,[0,1,0]);lateral/=max(.001,np.linalg.norm(lateral))
                 lateral*=rng.uniform(.23,.40);lateral[1]=rng.uniform(-.36,.36)
                 direction[1]+=rng.uniform(-.24,.24)
                 across=np.cross(direction,lateral);across/=max(.001,np.linalg.norm(across))
                 bend=rng.uniform(-.105,.105)
                 grids.append(spray_grid(p, direction, lateral, across, bend, leaf_variation))
-    emit_sprays(sprays, grids, tier)
+    outer_count = len(grids)
+    inner_crown(bole,tier,grids,shoots,leaf_variation)
+    visible = emit_sprays(sprays, grids, tier, outer_count)
+    connect_sprays(wood,bole,shoots,visible,tier)
     first = len(wood.p)
-    if tier >= 2:
-        # Only limbs wide enough to affect the silhouette at these distances survive.
-        leaders = (0,1,2,3,4,5,6,7,8) if tier == 2 else (0,1,3,5)
-        bole.grafts = [bole.grafts[i] for i in leaders]
-        for *_,primary in bole.grafts:
-            primary.grafts = []
     bole.emit(wood,tier)
     merge_junction_normals(wood, first, tier)
     wood.save(s,'Forked woody trunk, branches and tidal roots',bark);sprays.save(s,'Fine broadleaf sprays',leaf);s.save(path)

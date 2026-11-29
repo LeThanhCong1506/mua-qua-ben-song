@@ -12,7 +12,7 @@ def unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
 
-def emit_twig(wood, start, elbow, tip):
+def emit_twig(wood, start, elbow, tip, radii=(.010,.007)):
     # These sub-centimetre shoots disappear behind the alpha-cutout leaf sprays.
     # Transport just two triangular sections around the bend; finish at a single tip.
     first = unit(elbow-start)
@@ -22,7 +22,7 @@ def emit_twig(wood, start, elbow, tip):
         side=np.cross(first, [0.,1.,0.] if abs(first[1])<.9 else [1.,0.,0.])
     across = unit(side)
     angles = np.arange(4)*TAU/3
-    stations = ((start,first,.010),(elbow,unit(first+last),.007))
+    stations = ((start,first,radii[0]),(elbow,unit(first+last),radii[1]))
     points = []
     for center,direction,radius in stations:
         points.extend(center+radius*(np.cos(angles)[:,None]*across+np.sin(angles)[:,None]*np.cross(direction,across)))
@@ -30,6 +30,17 @@ def emit_twig(wood, start, elbow, tip):
     uv = [(k/3,v) for v in (0.,.48) for k in range(4)]+[((j+.5)/3,.96) for j in range(3)]
     triangles = [(j,j+1,j+5) for j in range(3)]+[(j,j+5,j+4) for j in range(3)]+[(j+4,j+5,j+8) for j in range(3)]
     wood.push(points,uv,triangles)
+
+
+def emit_petiole_support(wood, start, root):
+    """A three-face woody shoot: the leaf stem begins just inside its taper."""
+    axis = unit(root-start)
+    across = unit(np.cross(axis, [0.,1.,0.] if abs(axis[1])<.9 else [1.,0.,0.]))
+    angles = np.arange(4)*TAU/3
+    ring = start+.010*(np.cos(angles)[:,None]*across + np.sin(angles)[:,None]*np.cross(axis,across))
+    tip = root+.016*axis
+    wood.push(np.vstack((ring,tip)), [(0,0),(1/3,0),(2/3,0),(1,0),(.5,.5)],
+              [(0,1,4),(1,2,4),(2,3,4)])
 
 
 def rim_triangulation(sites, rims):
@@ -149,10 +160,8 @@ class Limb:
         self.grafts.append((station, angle, width, height, child))
         return child
 
-    def emit(self, wood, tier=0):
-        """Triangulate the periodic parent surface with elliptical openings, then loft each collar."""
+    def rows(self, tier):
         s0, s1 = self.start, self.stations[-1]
-        angles = np.arange(self.sides)*TAU/self.sides
         rows = np.unique(np.r_[np.linspace(s0, s1, max(3, math.ceil((s1-s0)/.53)+1)),
                                self.stations[(self.stations>s0+.035)&(self.stations<s1-.035)]])
         if tier:
@@ -163,6 +172,19 @@ class Limb:
         if self.grafts:
             shoulders = [s for s,a,w,h,c in self.grafts]
             rows = np.unique(np.r_[rows,shoulders])
+        return rows
+
+    def rendered_axis(self, station, tier):
+        # Wood interpolates linearly between visible rings, including the coarse LODs.
+        rows = self.rows(tier)
+        pos = self.curve(rows)
+        return np.array([np.interp(station, rows, coord) for coord in pos.T])
+
+    def emit(self, wood, tier=0):
+        """Triangulate the periodic parent surface with elliptical openings, then loft each collar."""
+        s0, s1 = self.start, self.stations[-1]
+        angles = np.arange(self.sides)*TAU/self.sides
+        rows = self.rows(tier)
         s, a = np.meshgrid(rows[1:-1], angles)
         points = np.column_stack((a.ravel(), s.ravel()))
         rims = []
